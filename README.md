@@ -32,6 +32,8 @@ coagulate watch                    # builds again after each change
 - An error stops the build before any output changes. It names the file and the line.
 - A build removes the files in the output folder that it did not make.
 
+AI agents: read [`site/source/llms.txt`](site/source/llms.txt). It has all that you need to build a site.
+
 ## Work on it
 
 Blood 0.0.22 and Clang 16 or newer must be installed. `workspace.blood` pins the compiler version.

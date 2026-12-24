@@ -1,0 +1,246 @@
+# Coagulate: guide for AI agents
+
+Coagulate is a static site generator: one program, `coagulate`. It makes HTML from Markdown files and templates. The
+template language is Stigmata: the syntax of Jinja2, but stricter, and with other names for some filters. Do not write from
+your memory of Jinja2, Hugo or Jigsaw. This file is the reference.
+
+## Work in this order
+
+1. Make sure that `coagulate` is installed: `command -v coagulate`. If not, see "Install" at the end.
+2. Write `coagulate.toml`, the templates, then the content.
+3. Run `coagulate build` in the folder of the site. It has no other output than one line, and exit code 0 for a correct build.
+4. If it says "Build failed", read the file and line in the message, correct that place, and build again. The output does not
+   change until all pages are correct.
+5. Look at the HTML in `build_local/`. Do not edit files there: the next build replaces them, and removes files that it did not make.
+
+## Commands
+
+    coagulate build                    writes build_local/
+    coagulate build --env production   writes build_production/, with the values of [env.production.site]
+    coagulate watch                    builds again after each change (start it again after a change to coagulate.toml)
+
+There is no web server, no `init` and no `--help`. To look at a site: `python3 -m http.server -d build_local`.
+
+## Files
+
+    coagulate.toml                the configuration (necessary)
+    source/index.md               /            if its front matter has `layout`
+    source/about.md               /about/      if its front matter has `layout`; without `layout` there is no page
+    source/_notes/first.md        an item of the collection `notes`: /notes/first/
+    source/style.css              copied to /style.css, as are all other files and folders
+    source/_headers               NOT copied, as all names that start with `_` or `.`, unless `publish` lists it
+    templates/layouts/base.html   a template; the names of the folders are free
+    templates/pages/index.html    /            every file in templates/pages/ is a page
+    templates/pages/notes.html    /notes/
+    templates/pages/404.html      /404.html
+    templates/pages/sitemap.xml   /sitemap.xml
+    data/prices.json              `data.prices` in all templates (JSON only)
+
+Two files must not give the same address. For example, `source/index.md` and `templates/pages/index.html` are a fault.
+Put `build_*/` in `.gitignore`.
+
+## coagulate.toml
+
+    publish = ["_headers", "_redirects"]   # optional; before the first [table]
+
+    [site]                                 # free values: `site.name`, `site.base_url` ...
+    name = "Example"
+    base_url = "https://example.com"       # no "/" at the end; used for `page.url`
+
+    [collections.notes]                    # the folder source/_notes/
+    layout = "layouts/note.html"           # optional: without it, the items get no page
+    path = "notes"                         # optional: the first part of the address; the name if absent
+    sort = "-date"                         # optional: a name in the front matter; "-" is highest first
+
+    [env.production.site]                  # optional: replaces values of [site] in this environment
+    base_url = "https://www.example.com"
+
+`sort` compares numbers as numbers (`order: 2` is before `order: 10`), and all other values as text. Items with the same
+value are in the order of their file names.
+
+## Markdown files
+
+    ---
+    title: "First note"
+    layout: layouts/page.html
+    date: 2026-12-24
+    draft: true
+    ---
+
+    The text, in **Markdown**.
+
+- The front matter is YAML between two `---` lines, at the first line of the file. All names in it are free, except those below.
+- `layout`: the template, relative to `templates/`. Do not give it for an item of a collection: the configuration does.
+- `draft: true`, or a `date` after today (UTC), keeps the file out of the build. `date` must be `YYYY-MM-DD`.
+  Thus do not use `date` for the day of a future event: use another name, for example `starts`.
+- Template tags in Markdown are plain text: `{{ }}` does nothing there.
+- Tables work. HTML in Markdown is published as it is.
+
+## What templates see
+
+Every template, include and macro sees:
+
+- `site`: the `[site]` values.
+- `data`: `data/<name>.json` is `data.<name>`.
+- `page`: the front matter of this page, and `page.path` (`/about/`), `page.url` (`base_url` + path), `page.slug`, and
+  `page.content` (the HTML; only for Markdown pages, thus not in `templates/pages/`).
+- There is no list of all pages: a sitemap must name the pages that are not in a collection.
+- Each collection by its name, for example `notes`: a list of items with their front matter, `path`, `url` and `slug`. An
+  item has `content` only if its collection has no `layout`.
+
+## Templates
+
+    {% extends "layouts/base.html" %}          first in the file; the names are relative to templates/
+    {% block title %}..{% endblock %}          `super()` gives the content of the parent
+    {% include "components/nav.html" %}
+    {% from "components/ui.html" import card %}
+    {% import "components/ui.html" as ui %}    then ui.card(..)
+    {% macro card(title, tone="red") %}..{% endmacro %}
+    {{ card("A title") }}   {{ card("A title", tone="blue") }}
+    {% call card("A title") %}the body{% endcall %}       the macro prints it with {{ caller() }}
+    {% call(row) table(rows) %}{{ row.name }}{% endcall %}   the macro calls caller(row)
+    {% set x = 1 %}   {% set html %}..{% endset %}
+    {% set state = {"n": 0} %}   {% set state.n = state.n + 1 %}   the only way to change a value from inside a loop
+    {% if a %}..{% elif b %}..{% else %}..{% endif %}
+    {% for item in items if item.live %}..{% else %}no items{% endfor %}   {% break %}   {% continue %}
+    {% for key, value in dict | entries %}
+    {% raw %}..{% endraw %}   {# comment #}   {%- removes the white space on this side -%}
+
+- In a loop: `loop.index`, `loop.index0`, `loop.len`, `loop.first`, `loop.last`.
+- Operators: `+ - * / // %`, `~` (joins text), `== != < <= > >=`, `and or not`, `in`, `a if b else c`, `rows[0]`,
+  `rows[1:3]`, `0..5` (0 to 4), `1..=5` (1 to 5). `/` always gives a fraction: 4 / 2 is 2.0.
+- Tests: `is defined`, `is none`, `is bool`, `is number`, `is text`, `is list`, `is dict`, `"a.html" is template`; also `is not`.
+- A filter takes its arguments by position only: `text | replace("a", "b")`. A macro also takes them by name.
+- A filter comes before an operator: write `(price * 2) | round(2)`.
+- A macro sees its parameters, `site`, `data`, `page` and the collections, but no `set` values from outside.
+- All values are escaped. Use `safe` only for HTML that you trust. `page.content` is safe already.
+
+### Filters: these are all
+
+    text      capitalize title lower upper trim trim_start trim_end replace(a, b) replace_first(a, b) replace_last(a, b)
+              split(separator) starts_with(a) ends_with(a) truncate(characters, end) truncate_words(words, end)
+              word_count wrap(width) indent(width, first_line) pad_start(width) pad_end(width) center(width)
+    markup    escape safe strip_tags line_breaks link_urls attributes (dict to HTML attributes)
+    codes     to_json(indent) percent_encode percent_decode base64_encode base64_decode
+    lists     first last join(separator) reverse sort(member) sort_fold(member) unique(member) min(member) max(member)
+              sum(member) map(member) each(filter, arguments) where(member) where(member, value)
+              where(member, operator, value) where_not(..) group_by(member) batch(size, fill) columns(number, fill)
+    numbers   abs ceil floor round(decimals) fixed(decimals) file_size
+    all       default(value, also_if_false) len entries date(format) to_int to_float to_text
+
+- `where` operators: "==", "!=", "<", "<=", ">", ">=", "in", "contains".
+- `min(member)` and `max(member)` give the whole item, not the number: `(rows | max("total")).total`. `sum(member)` gives the
+  number. The member is optional in the list filters, except in `map`, `where` and `group_by`.
+- `group_by` gives a list of dicts with `key` and `items`: `{% for group in notes | group_by("topic") %}{{ group.key }}`.
+  The groups are in the order of their first items.
+- `date` takes text such as "2026-12-24", and the letters of PHP, not `%Y`: `{{ page.date | date("j F Y") }}`.
+- `len` (not `length`), `strip_tags`, `to_json`, `where` (not `selectattr`), `0..n` (not `range`).
+- There is no current time and no random value. The build cannot know which events are in the past: write that value in the
+  content, or filter with JavaScript in the browser.
+- To group by year, compare with the item before:
+
+      {% set last = {"year": ""} %}
+      {% for note in notes %}
+          {% set year = note.date | date("Y") %}
+          {% if year != last.year %}<h2>{{ year }}</h2>{% set last.year = year %}{% endif %}
+          <a href="{{ note.path }}">{{ note.title }}</a>
+      {% endfor %}
+
+### Missing values are faults
+
+To print a value that is missing, `none`, a list or a dict stops the build. This finds mistakes, so do not hide them. If a value
+is optional, say so:
+
+    {{ page.subtitle | default("") }}
+    {% if page.image is defined %}<img src="{{ page.image }}" alt="">{% endif %}
+
+`if page.image` is also correct for a missing value.
+
+## A complete small site
+
+coagulate.toml:
+
+    [site]
+    name = "Example"
+    base_url = "https://example.com"
+
+    [collections.notes]
+    layout = "layouts/note.html"
+    sort = "-date"
+
+templates/layouts/base.html:
+
+    <!doctype html>
+    <html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <title>{% block title %}{{ page.title | default(site.name) }}{% endblock %}</title>
+        <link rel="canonical" href="{{ page.url }}">
+        <link rel="stylesheet" href="/style.css">
+    </head>
+    <body>{% block content %}{% endblock %}</body>
+    </html>
+
+templates/layouts/note.html:
+
+    {% extends "layouts/base.html" %}
+    {% block content %}
+    <h1>{{ page.title }}</h1>
+    <time datetime="{{ page.date }}">{{ page.date | date("j F Y") }}</time>
+    {{ page.content }}
+    {% endblock %}
+
+templates/pages/index.html:
+
+    {% extends "layouts/base.html" %}
+    {% block content %}
+    <h1>{{ site.name }}</h1>
+    <ul>
+        {% for note in notes %}
+        <li><a href="{{ note.path }}">{{ note.title }}</a></li>
+        {% else %}
+        <li>There are no notes.</li>
+        {% endfor %}
+    </ul>
+    {% endblock %}
+
+templates/pages/sitemap.xml:
+
+    <?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+        <url><loc>{{ site.base_url }}/</loc></url>
+        {% for note in notes %}
+        <url><loc>{{ note.url }}</loc></url>
+        {% endfor %}
+    </urlset>
+
+source/style.css:
+
+    body { max-width: 60ch; margin: 2rem auto; font-family: sans-serif; }
+
+source/_notes/first.md:
+
+    ---
+    title: First note
+    date: 2026-01-31
+    ---
+
+    This is the **first** note.
+
+## Not available
+
+Plugins, themes, pagination, tag pages made from data, search, image processing, CSS or JavaScript tools, and a check of
+internal links. Do not invent options for them. Use a separate tool before `coagulate build` (for example Tailwind CSS, which
+writes to `source/`), or tell the user.
+
+## Install
+
+It needs Blood 0.0.22 (https://github.com/anomalyco/blood) and Clang 16 or newer.
+
+    git clone https://github.com/knorthfield/coagulate
+    cd coagulate
+    blood pkg fetch
+    blood build coagulate.main -o coagulate.bin
+    install -m 755 coagulate.bin ~/.local/bin/coagulate
+
+A large example that uses each feature: https://github.com/knorthfield/coagulate/tree/main/site

@@ -91,12 +91,31 @@ priv fn is_live(file: str, data: stigmata.Value, today: str) -> bool fails { Fau
     !(std.text.cmp(date, today) is .Greater)
 }
 
+priv fn number_member(value: stigmata.Value, name: str) -> Option<f64> {
+    let .Some(member) = value.get_view(name) else { return .None }
+    match member {
+        .Int(n) => .Some(n.to_f64()),
+        .Float(n) => .Some(n),
+        _ => .None,
+    }
+}
+
+/// Numbers have the order of numbers, and come before text. A missing member is an empty text.
+priv fn compare_members(a: stigmata.Value, b: stigmata.Value, name: str) -> Ordering {
+    match (number_member(a, name), number_member(b, name)) {
+        (.Some(x), .Some(y)) => if x < y { Ordering.Less } else if x > y { Ordering.Greater } else { Ordering.Equal },
+        (.Some(_), .None) => Ordering.Less,
+        (.None, .Some(_)) => Ordering.Greater,
+        (.None, .None) => std.text.cmp(text_member(a, name), text_member(b, name)),
+    }
+}
+
 priv fn compare_items(a: stigmata.Value, b: stigmata.Value, sort: str) -> Ordering {
     let by_slug = std.text.cmp(text_member(a, "slug"), text_member(b, "slug"))
     if sort.is_empty() { return by_slug }
     let is_reverse = sort.starts_with("-")
     let member = if is_reverse { sort[1..sort.len()].clone() } else { sort.clone() }
-    let order = if is_reverse { std.text.cmp(text_member(b, member), text_member(a, member)) } else { std.text.cmp(text_member(a, member), text_member(b, member)) }
+    let order = if is_reverse { compare_members(b, a, member) } else { compare_members(a, b, member) }
     if order is .Equal { by_slug } else { order }
 }
 

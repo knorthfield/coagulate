@@ -15,8 +15,8 @@ sort = "-date"
 
 - `layout` is the template for each item. Without it, the items get no pages, but you can use them in lists.
 - `path` is the first part of the address: `source/_notes/a-clot.md` becomes `/notes/a-clot/`.
-- `sort` is a name in the front matter. A `-` puts the highest value first. The order is that of text, so write
-  `order: "02"` and not `order: 2`.
+- `sort` is a name in the front matter. A `-` puts the highest value first. Numbers have the order of numbers,
+  and dates and other text have the order of text.
 
 All templates see the collection by its name:
 

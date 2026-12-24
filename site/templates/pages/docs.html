@@ -7,6 +7,7 @@
         {% for doc in docs %}
         <div><dt><a href="{{ doc.path }}">{{ doc.title | lower }}</a></dt><dd>{{ doc.description }}</dd></div>
         {% endfor %}
+        <div><dt><a href="/llms.txt">for AI agents</a></dt><dd>one plain text file with all of it. give its address to your agent.</dd></div>
     </dl>
 {% endcall %}
 {% endblock %}

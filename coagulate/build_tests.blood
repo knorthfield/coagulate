@@ -112,3 +112,18 @@ test "two pages with one address are a fault" {
         assert fault_with("templates/pages/leadership.html", "x")? == "two pages have the same address: leadership/index.html"
     }
 }
+
+test "a collection sorts numbers as numbers" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("source/_steps")?
+        std.sys.Fs.make_dir_all("templates/pages")?
+        for step in [("a", "9"), ("b", "2.5"), ("c", "10"), ("d", "2")] { std.sys.write_text("source/_steps/${step.0}.md", "---\norder: ${step.1}\n---\n")? }
+        std.sys.write_text("templates/pages/index.html", "{% for step in steps %}{{ step.slug }}{% endfor %}")?
+        std.sys.write_text("coagulate.toml", "[collections.steps]\nsort = \"order\"\n")?
+        let _ = build("")?
+        assert read_file("build_local/index.html")? == "dbac"
+        std.sys.write_text("coagulate.toml", "[collections.steps]\nsort = \"-order\"\n")?
+        let _ = build("")?
+        assert read_file("build_local/index.html")? == "cabd"
+    }
+}
