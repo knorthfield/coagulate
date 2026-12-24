@@ -40,7 +40,7 @@ fn make_site() needs { std.sys.Fs } fails { std.sys.IoError } {
         ("source/_studies/new.md", "---\ntitle: New\ndate: 1960-01-01\n---\n"),
         ("source/_quotes/one/ann.md", "---\nname: Ann\n---\nSaid *it*"),
         ("templates/layouts/article.html", "<title>{{ page.title }}</title>{{ page.url }}|{{ page.content | default('') }}"),
-        ("templates/pages/index.html", "{% for a in articles %}{{ a.path }} {% endfor %}{% for s in studies %}{{ s.path }} {% endfor %}{{ quotes[0].slug }} {{ quotes[0].content | striptags }} {{ data.stats.count }} {{ site.name }}"),
+        ("templates/pages/index.html", "{% for a in articles %}{{ a.path }} {% endfor %}{% for s in studies %}{{ s.path }} {% endfor %}{{ quotes[0].slug }} {{ quotes[0].content | strip_tags }} {{ data.stats.count }} {{ site.name }}"),
         ("templates/pages/about.html", "{{ page.path }}"),
         ("templates/pages/404.html", "{{ page.path }}"),
         ("templates/pages/sitemap.xml", "{{ page.slug }}"),

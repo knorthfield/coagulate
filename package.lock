@@ -21,10 +21,10 @@ Lock {
     LockedDep {
       name: "stigmata"
       url: "https://github.com/quarterdeck/stigmata.git"
-      version: "0.2.0"
-      ref: "refs/tags/v0.2.0"
-      commit: "b04e9965e6188c65c26e52f550f2b23b0658b853"
-      hash: "blake3:8f2b16792853412f53ed1241dd54229756bb7045ec2090a853b7f46499052628"
+      version: "0.3.0"
+      ref: "refs/tags/v0.3.0"
+      commit: "296daa1d6ee50c7b5a11ad2d41475311d51fe7cb"
+      hash: "blake3:316469332a620f1b598d455b2231fc9a6867c8452f54e35bc92085dce8dc7676"
     }
     LockedDep {
       name: "toml"

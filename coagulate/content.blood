@@ -44,6 +44,7 @@ priv fn from_yaml(doc: yaml.Doc, id: yaml.NodeId) -> stigmata.Value {
     if doc.is_null(node) { return stigmata.Value.Null }
     if doc.as_bool(node) is .Some(b) { return stigmata.Value.Bool(b) }
     if doc.as_i64(node) is .Some(n) { return stigmata.Value.Int(n) }
+    if doc.as_f64(node) is .Some(n) { return stigmata.Value.Float(n) }
     stigmata.Value.Str(doc.as_str(node) ?? "")
 }
 

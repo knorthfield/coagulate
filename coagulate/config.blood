@@ -22,7 +22,7 @@ priv fn from_toml(value: toml.Value) -> stigmata.Value {
     match value {
         .Str(v) => stigmata.Value.Str(v.clone()),
         .Int(v) => stigmata.Value.Int(v),
-        .Float(v) => stigmata.Value.Str("$v"),
+        .Float(v) => stigmata.Value.Float(v),
         .Bool(v) => stigmata.Value.Bool(v),
         .DateTime { raw, .. } => stigmata.Value.Str(raw.clone()),
         .Array(items) => stigmata.Value.List([from_toml(item) for item in items]),
