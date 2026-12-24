@@ -32,6 +32,23 @@ priv fn home_page(start: str, url: str, title: str, day: str, end: str) -> str {
 priv fn all_tools() -> Vec<Tool> {
     let liquid_date = r#"{{ page.date | date: "%-d %B %Y" }}"#
     let liquid_post_date = r#"{{ post.date | date: "%-d %B %Y" }}"#
+    let astro_post = r#"---
+import {getCollection, render} from "astro:content";
+import {formatDate} from "../../date.js";
+
+export const getStaticPaths = async () => (await getCollection("posts")).map((post) => ({params: {slug: post.id}, props: {post}}));
+const {post} = Astro.props;
+const {Content} = await render(post);
+---
+"#
+    let astro_home = r#"---
+import {getCollection} from "astro:content";
+import {formatDate} from "../date.js";
+
+const posts = (await getCollection("posts")).sort((a, b) => b.data.date - a.data.date);
+---
+"#
+    let astro_url = r#"{"/posts/" + post.id + "/"}"#
     [
         Tool {
             name: "Coagulate", language: "Blood", posts: "source/_posts", output: "build_local", command: ["coagulate", "build"],
@@ -75,6 +92,24 @@ priv fn all_tools() -> Vec<Tool> {
                 ("posts/posts.json", "{\"layout\": \"post.liquid\"}\n"),
                 ("_includes/post.liquid", article_page("{{ title | escape }}", liquid_date, "{{ content }}")),
                 ("index.liquid", home_page("{% for post in collections.latest %}", "{{ post.url }}", "{{ post.data.title | escape }}", liquid_post_date, "{% endfor %}")),
+            ],
+        },
+        Tool {
+            name: "Astro", language: "JavaScript", posts: "src/content/posts", output: "dist", command: ["astro", "build", "--silent"],
+            files: [
+                ("package.json", "{\"type\": \"module\"}\n"),
+                ("astro.config.mjs", "export default {markdown: {syntaxHighlight: false}};\n"),
+                ("src/content.config.js", r#"import {defineCollection} from "astro:content";
+import {glob} from "astro/loaders";
+
+export const collections = {posts: defineCollection({loader: glob({pattern: "*.md", base: "./src/content/posts"})})};
+"#),
+                ("src/date.js", r#"const format = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "long", year: "numeric", timeZone: "UTC"});
+
+export const formatDate = (date) => format.format(date);
+"#),
+                ("src/pages/posts/[slug].astro", "$astro_post${article_page("{post.data.title}", "{formatDate(post.data.date)}", "<Content />")}"),
+                ("src/pages/index.astro", "$astro_home${home_page("{posts.map((post) => ", "URL", "{post.data.title}", "{formatDate(post.data.date)}", ")}").replace("\"URL\"", astro_url)}"),
             ],
         },
         Tool {

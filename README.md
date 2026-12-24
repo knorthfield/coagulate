@@ -83,7 +83,7 @@ install -m 755 coagulate.bin ~/.local/bin/coagulate
 `site/` is the website of Coagulate. It has one page, and is also an example. After a change to the
 program, build it (`cd site && coagulate build`). `node make-images.mjs` makes its still images again.
 
-`benchmark/` compares Coagulate with Hugo, Zola, Cobalt, Eleventy and Jekyll. It uses the tools that are in `PATH`:
+`benchmark/` compares Coagulate with Hugo, Zola, Cobalt, Eleventy, Astro and Jekyll. It uses the tools that are in `PATH`:
 `blood run benchmark.main -- --pages 2500 --rounds 3`. Add `--write site/data/benchmark.json` to change the numbers on the website.
 
 A push to `main` publishes `site/` on GitHub Pages: https://knorthfield.github.io/coagulate/

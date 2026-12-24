@@ -73,7 +73,7 @@ img { display: block; max-width: 100%; height: auto; }
 
 .type { display: inline-block; margin-right: .5ch; padding: 0 .8ch; border: 1px solid currentColor; border-radius: 2px; }
 .pairs { margin: 0 0 1.6em; }
-.drips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.6em 0; margin: 0 0 1.6em; }
+.drips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1.6em 0; margin: 0 0 1.6em; }
 .drips dt { color: var(--ink-2); }
 .drips dt em { display: block; color: var(--ink-3); }
 .drips .own dt, .drips .own strong { color: var(--red-light); }

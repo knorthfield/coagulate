@@ -37,6 +37,14 @@ priv fn write_file(root: str, name: str, text: str) needs { std.sys.Fs } fails {
     std.sys.write_text(path, text)?
 }
 
+/// A site for Astro must have the package in its own `node_modules`: make a link to the package of the program (`astro/bin/astro.mjs`).
+priv fn link_package(root: str) needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let program = std.sys.Fs.resolve(std.sys.which("astro", .AllowScripts) ?? "astro")?
+    let package = std.path.parent(std.path.parent(program) ?? "") ?? ""
+    std.sys.Fs.make_dir_all("$root/node_modules")?
+    std.sys.Fs.symlink(package, "$root/node_modules/astro")?
+}
+
 priv fn make_site(tool: Tool, root: str, articles: Vec<Article>) needs { std.sys.Fs } fails { std.sys.IoError } {
     for file in tool.files { write_file(root, file.0, file.1)? }
     for i in 0..articles.len() {
@@ -49,7 +57,7 @@ priv fn make_site(tool: Tool, root: str, articles: Vec<Article>) needs { std.sys
 
 /// Remove the output and the cache, then build. The result is the time of the build in nanoseconds.
 priv fn build(tool: Tool, root: str) -> u64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError, Problem } {
-    for name in [tool.output.clone(), "resources", ".jekyll-cache"] {
+    for name in [tool.output.clone(), "resources", ".jekyll-cache", ".astro", "node_modules/.astro"] {
         let folder = std.path.join(root, name)
         if std.sys.Fs.exists(folder)? { std.sys.Fs.remove_tree(folder)? }
     }
@@ -101,6 +109,7 @@ priv fn measure(options: Options, folder: str) -> Report needs { std.sys.Fs, std
     for tool in tools {
         let root = std.path.join(folder, tool.name)
         make_site(tool, root, articles)?
+        if tool.name == "Astro" { link_package(root)? }
         let _ = build(tool, root)? // Also warms the file cache.
         check_output(tool, root, articles)?
     }
