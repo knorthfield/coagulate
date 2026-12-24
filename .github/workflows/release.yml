@@ -26,7 +26,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Compare the tag with the version in package.blood
         if: github.ref_type == 'tag'
-        run: grep -F "version: \"${GITHUB_REF_NAME#v}\"" coagulate/package.blood
+        run: |
+          grep -F "version: \"${GITHUB_REF_NAME#v}\"" coagulate/package.blood
       - name: Install Blood
         run: |
           gh release download v0.0.22 -R anomalyco/blood -p "$BLOOD" -p SHA256SUMS.txt -D "$RUNNER_TEMP"
