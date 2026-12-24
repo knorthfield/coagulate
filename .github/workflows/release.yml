@@ -1,0 +1,70 @@
+name: Release
+
+# A tag such as v0.2.0 makes a release. A manual run only builds and tests the binaries.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, target: linux-x86_64 }
+          - { runner: ubuntu-24.04-arm, target: linux-arm64 }
+          - { runner: macos-15, target: macos-arm64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      BLOOD: blood-0.0.22-${{ matrix.target }}.tar.gz
+      BLOOD_CPU: generic # The binary must also run on older processors.
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the tag with the version in package.blood
+        if: github.ref_type == 'tag'
+        run: grep -F "version: \"${GITHUB_REF_NAME#v}\"" coagulate/package.blood
+      - name: Install Blood
+        run: |
+          gh release download v0.0.22 -R anomalyco/blood -p "$BLOOD" -p SHA256SUMS.txt -D "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          grep -F "  $BLOOD" SHA256SUMS.txt | shasum -a 256 --check
+          mkdir blood
+          tar -xzf "$BLOOD" -C blood
+          dirname "$(find "$PWD/blood" -type f -name blood | head -1)" >> "$GITHUB_PATH"
+      - name: Test and build
+        run: |
+          blood pkg fetch
+          blood check
+          blood test
+          blood build coagulate.main -o coagulate.bin
+          (cd site && ../coagulate.bin build)
+      - name: Pack
+        run: |
+          mkdir pack
+          install -m 755 coagulate.bin pack/coagulate
+          cp LICENSE pack/
+          tar -czf "coagulate-${{ matrix.target }}.tar.gz" -C pack coagulate LICENSE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: coagulate-*.tar.gz
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - run: |
+          sha256sum coagulate-*.tar.gz > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --generate-notes coagulate-*.tar.gz SHA256SUMS.txt

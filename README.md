@@ -69,6 +69,9 @@ program, build it (`cd site && coagulate build`). `node make-images.mjs` makes i
 
 A push to `main` publishes `site/` on GitHub Pages: https://knorthfield.github.io/coagulate/
 
+To make a release, set `version` in `coagulate/package.blood`, then push a tag with the same number (`v0.2.0`). GitHub builds the binaries for
+Linux (x86-64 and arm64) and macOS (arm64).
+
 ## Licence
 
 [MIT](LICENSE)
