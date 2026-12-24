@@ -18,14 +18,17 @@ cd coagulate/site && coagulate build</code></pre>
 
 {% call band("speed", "really fast", "every build is a full build. it is so fast that there is no need to guess which pages changed.") %}
     {% set slowest = data.benchmark.results | max("seconds") %}
-    <dl class="bars">
+    {# Each drop runs for as long as the build takes. main.js draws the drips; the bars are for a page without it. #}
+    <dl class="drips">
         {% for row in data.benchmark.results %}
         <div{% if row.name == site.name %} class="own"{% endif %}>
             <dt>{{ row.name }} <em>{{ row.language }}</em></dt>
-            <dd><span class="bar" style="width: {{ (row.seconds / slowest.seconds * 75) | fixed(1) }}%"></span><strong>{{ row.seconds | fixed(2) }} s</strong></dd>
+            <dd><strong>{{ row.seconds | fixed(2) }} s</strong></dd>
+            <dd class="drip" aria-hidden="true" data-drip="{{ row.seconds }}" data-longest="{{ slowest.seconds }}"><span style="height: {{ (row.seconds / slowest.seconds * 90) | fixed(1) }}%"></span></dd>
         </div>
         {% endfor %}
     </dl>
+    <p class="small">real time: each drop runs for as long as the build takes.</p>
     <p class="small">{{ data.benchmark.pages }} Markdown pages and a list of all of them, from an empty output folder. the median of {{ data.benchmark.rounds }} builds on a virtual machine with 2 processors, December 2026. Zola 0.23.6, Hugo 0.173.1, Eleventy 3.2.0, Cobalt 0.20.4, Jekyll 4.4.1.</p>
     <p class="small">the other tools are more mature, and do much more. <a href="{{ site.repository }}/tree/main/benchmark">run the benchmark yourself</a>.</p>
 {% endcall %}

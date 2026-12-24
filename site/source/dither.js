@@ -110,11 +110,27 @@ function net(t) {
     };
 }
 
-export const scenes = { cells, cell, drop, net };
+// A drop runs down for `seconds`, and stops. The speed is the same for each drip: a trail over the full height takes `longest`.
+function drip(t, { seconds, longest, seed }) {
+    const top = -0.93, head = top + 0.05 + (Math.min(t, seconds) / longest) * 1.75;
+    const bead = top + ((t * 0.3 + seed * 0.37) % 1) * (head - top);
+    return (x, y) => {
+        if (y > head + 0.075) return 0;
+        const path = (Math.sin(y * 5 + seed * 2) * 0.03 + Math.sin(y * 11 + seed * 5) * 0.012) * smooth(-0.95, -0.6, y);
+        let size = 0.15 * Math.exp((top - y) * 16);
+        if (y > head) size += Math.sqrt(Math.max(0, 0.075 ** 2 - (y - head) ** 2));
+        else size += 0.032 + 0.008 * Math.sin(y * 19 + seed) + 0.049 * Math.exp((y - head) * 11) + 0.02 * Math.exp(-(((y - bead) / 0.035) ** 2));
+        if (y < top) return 1;
+        const side = (x - path) / size;
+        return Math.abs(side) > 1 ? 0 : 1 - 0.72 * smooth(-0.1, 1, side);
+    };
+}
 
-/** Fill `pixels` (one byte for each point) with 1 where the ink is. */
-export function dither(scene, t, width, height, pixels) {
-    const light = scenes[scene](t);
+export const scenes = { cells, cell, drop, net, drip };
+
+/** Fill `pixels` (one byte for each point) with 1 where the ink is. Only the scene "drip" has options. */
+export function dither(scene, t, width, height, pixels, options) {
+    const light = scenes[scene](t, options);
     for (let row = 0, at = 0; row < height; row++) {
         for (let column = 0; column < width; column++, at++) {
             const value = light(((column + 0.5) * 2 - width) / height, ((row + 0.5) * 2) / height - 1);
