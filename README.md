@@ -1,12 +1,13 @@
 # Coagulate
 
-A small static site generator, written in [Blood](https://github.com/anomalyco/blood). It builds
-quarterdeck.co.uk from Markdown files and templates.
+A small static site generator, written in [Blood](https://blood-lang.org). It makes a site from Markdown
+files and templates. We made it for quarterdeck.co.uk: about 2,400 pages in approximately one second.
 
-| Package | What it does |
-|---|---|
-| `coagulate` | The command: reads the content, renders the pages, writes the site |
-| `plasma` | The template language: a strict subset of Jinja2 |
+The templates use [Transfusion](https://github.com/quarterdeck/transfusion), a strict subset of Jinja2.
+
+> **Early software.** We made this for our own website, and it has only what that site needs. Blood is
+> pre-alpha, and this tool can change without notice. It publishes the HTML in your Markdown files as it is:
+> use it only with content that you trust.
 
 ## Use it
 
@@ -31,15 +32,6 @@ coagulate watch                    # builds again after each change
 - An error stops the build before any output changes. It names the file and the line.
 - A build removes the files in the output folder that it did not make.
 
-### Plasma and Jinja2
-
-Plasma has: `extends`, `block`, `include`, `from .. import`, `macro`, `call`, `set`, `if`, `for`, comments and `-`
-trimming. The filters are in `plasma/filters.blood`. These points are different from Jinja2:
-
-- To print a missing value is an error. A test in `if` or `default` is allowed.
-- A macro call with a missing argument is an error, if the parameter has no default.
-- `date` is an added filter, with the letters of PHP: `{{ page.date | date("j F Y") }}`.
-
 ## Work on it
 
 Blood 0.0.22 and Clang 16 or newer must be installed. `workspace.blood` pins the compiler version.
@@ -50,5 +42,6 @@ blood build coagulate.main -o coagulate.bin
 install -m 755 coagulate.bin ~/.local/bin/coagulate
 ```
 
-`plasma/jinja_tests.blood` compares Plasma with the real Jinja2. To add a case, change
-`tools/make-jinja-tests.py` and run it (it needs Python and Jinja2).
+## Licence
+
+[MIT](LICENSE)

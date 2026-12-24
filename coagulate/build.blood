@@ -5,7 +5,7 @@ pub struct Summary { pub pages: u64, pub written: u64, pub removed: u64 }
 
 priv struct Rendered { output: str, text: str, fault: str }
 
-priv fn render_page(templates: plasma.Templates, globals: plasma.Value, page: Page) -> Rendered {
+priv fn render_page(templates: transfusion.Templates, globals: transfusion.Value, page: Page) -> Rendered {
     let data = page.data.clone()
     if !page.markdown.is_empty() { data.set("content", .Safe(to_html(page.markdown))) }
     try {
@@ -13,22 +13,22 @@ priv fn render_page(templates: plasma.Templates, globals: plasma.Value, page: Pa
     } catch { e => Rendered { output: page.output.clone(), text: "", fault: "templates/${e.to_text()} (for the page ${page.output})" } }
 }
 
-priv fn load_templates(names: Vec<str>) -> plasma.Templates needs { std.sys.Fs } fails { Fault } {
-    let templates = plasma.Templates.new()
+priv fn load_templates(names: Vec<str>) -> transfusion.Templates needs { std.sys.Fs } fails { Fault } {
+    let templates = transfusion.Templates.new()
     for name in names {
         let source = read_file("templates/$name")?
-        templates.add(plasma.parse(name, source) catch { e => fail Fault { message: "templates/${e.to_text()}" } })
+        templates.add(transfusion.parse(name, source) catch { e => fail Fault { message: "templates/${e.to_text()}" } })
     }
     templates
 }
 
 /// The dict that all templates see: `site`, `data` (each `data/<name>.json`) and the collections.
-priv fn load_globals(config: Config, collections: plasma.Value) -> plasma.Value needs { std.sys.Fs } fails { Fault } {
-    let data = plasma.Value.empty_dict()
+priv fn load_globals(config: Config, collections: transfusion.Value) -> transfusion.Value needs { std.sys.Fs } fails { Fault } {
+    let data = transfusion.Value.empty_dict()
     for file in list_files("data")? {
         if !file.ends_with(".json") { continue }
         let json = std.json.Value.parse(read_file("data/$file")?) catch { _ => fail Fault { message: "data/$file: the file is not correct JSON" } }
-        data.set(slug_of(file), plasma.Value.from_json(json))
+        data.set(slug_of(file), transfusion.Value.from_json(json))
     }
     let globals = collections.clone()
     globals.set("site", config.site.clone())

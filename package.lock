@@ -28,6 +28,14 @@ Lock {
       path: "pkg/toml"
     }
     LockedDep {
+      name: "transfusion"
+      url: "https://github.com/quarterdeck/transfusion.git"
+      version: "0.1.0"
+      ref: "refs/tags/v0.1.0"
+      commit: "eef5cd41dd4e6fda506ca9fa91cd5967232d5ef4"
+      hash: "blake3:4ce21989f42886f8199553ec6c51c6ec5975482e5ec3779d20b0577f79fc4f0e"
+    }
+    LockedDep {
       name: "walk"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"

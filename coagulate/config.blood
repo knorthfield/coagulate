@@ -12,29 +12,29 @@ pub struct Collection {
 }
 
 pub struct Config {
-    pub site: plasma.Value
+    pub site: transfusion.Value
     /// Files in `source/` that are published although their name starts with "_".
     pub publish: Vec<str>
     pub collections: Vec<Collection>
 }
 
-priv fn from_toml(value: toml.Value) -> plasma.Value {
+priv fn from_toml(value: toml.Value) -> transfusion.Value {
     match value {
-        .Str(v) => plasma.Value.Str(v.clone()),
-        .Int(v) => plasma.Value.Int(v),
-        .Float(v) => plasma.Value.Str("$v"),
-        .Bool(v) => plasma.Value.Bool(v),
-        .DateTime { raw, .. } => plasma.Value.Str(raw.clone()),
-        .Array(items) => plasma.Value.List([from_toml(item) for item in items]),
+        .Str(v) => transfusion.Value.Str(v.clone()),
+        .Int(v) => transfusion.Value.Int(v),
+        .Float(v) => transfusion.Value.Str("$v"),
+        .Bool(v) => transfusion.Value.Bool(v),
+        .DateTime { raw, .. } => transfusion.Value.Str(raw.clone()),
+        .Array(items) => transfusion.Value.List([from_toml(item) for item in items]),
         .Table(entries) => {
-            let dict = plasma.Value.empty_dict()
+            let dict = transfusion.Value.empty_dict()
             for entry in entries { dict.set(entry.key, from_toml(entry.value)) }
             dict
         }
     }
 }
 
-priv fn text_member(value: plasma.Value, name: str) -> str {
+priv fn text_member(value: transfusion.Value, name: str) -> str {
     if value.get_view(name) is .Some(member) { member.text_of() ?? "" } else { "" }
 }
 
@@ -42,7 +42,7 @@ priv fn text_member(value: plasma.Value, name: str) -> str {
 pub fn parse_config(text: str, env: str) -> Config fails { Fault } {
     let parsed = toml.parse(text) catch { e => fail Fault { message: "coagulate.toml:${e.line}: ${e.msg}" } }
     let root = from_toml(parsed)
-    let site = if root.get_view("site") is .Some(member) { member.to_owned() } else { plasma.Value.empty_dict() }
+    let site = if root.get_view("site") is .Some(member) { member.to_owned() } else { transfusion.Value.empty_dict() }
     if !env.is_empty() {
         let .Some(environments) = root.get_view("env") else { fail Fault { message: "coagulate.toml: there is no [env.$env]" } }
         let .Some(chosen) = environments.get_view(env) else { fail Fault { message: "coagulate.toml: there is no [env.$env]" } }
