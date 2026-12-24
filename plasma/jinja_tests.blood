@@ -180,6 +180,11 @@ test "jinja: extends" {
 <p>inner</p>"#
 }
 
+test "jinja: a set in an if of a child" {
+    assert render_case(r#"{% extends 'base.html' %}{% if page.count %}no{% set has_nav = true %}{% endif %}{% block title %}{{ has_nav }}{% endblock %}"#)? == r#"<h1>True</h1>NAV
+<p>inner</p>"#
+}
+
 test "jinja: extends with a nested block" {
     assert render_case(r#"{% extends 'base.html' %}{% block inner %}new{% endblock %}{% block banner %}B{% endblock %}"#)? == r#"B<h1>Base</h1>none
 <p>new</p>"#

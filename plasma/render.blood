@@ -71,8 +71,9 @@ pub fn Templates.render(t: Templates, name: str, globals: Value, move page: Valu
         }
         // A child gives blocks and top-level values to its parent. Its other text is not output.
         for node in template.nodes {
-            if node.kind is .Set { .. } { render_node(t, template, globals, mut state, node)? }
+            if node.kind is .Set { .. } || node.kind is .If { .. } { render_node(t, template, globals, mut state, node)? }
         }
+        state.out = ""
         current = parent.clone()
     }
     state.out

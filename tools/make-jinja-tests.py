@@ -63,6 +63,7 @@ CASES = {
     "a local macro": "{% macro twice(x) %}{{ x }}{{ x }}{% endmacro %}{{ twice('<') }}{{ twice(twice('a')) }}",
     "include sees local names": "{% set who = 'me' %}{% for i in [1, 2] %}{% include 'part.html' %}{% endfor %}",
     "extends": "{% extends 'base.html' %}{% set has_nav = true %}ignored{% block title %}Child {{ page.count }}{% endblock %}",
+    "a set in an if of a child": "{% extends 'base.html' %}{% if page.count %}no{% set has_nav = true %}{% endif %}{% block title %}{{ has_nav }}{% endblock %}",
     "extends with a nested block": "{% extends 'base.html' %}{% block inner %}new{% endblock %}{% block banner %}B{% endblock %}",
     "extends two times": "{% extends 'middle.html' %}{% block content %}deep{% endblock %}",
 }
