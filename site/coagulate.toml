@@ -1,0 +1,30 @@
+# The website of Coagulate, made with Coagulate.
+publish = ["_headers"]
+
+[site]
+name = "Coagulate"
+description = "A small, fast static site generator, written in Blood. One program, Markdown files, strict templates."
+base_url = "https://coagulate.exe.xyz"
+repository = "https://github.com/knorthfield/coagulate"
+
+[[site.navigation]]
+label = "docs"
+path = "/docs/"
+
+[[site.navigation]]
+label = "templates"
+path = "/templates/"
+
+[[site.navigation]]
+label = "notes"
+path = "/notes/"
+
+[collections.docs]
+layout = "layouts/doc.html"
+path = "docs"
+sort = "order"
+
+[collections.notes]
+layout = "layouts/note.html"
+path = "notes"
+sort = "-date"

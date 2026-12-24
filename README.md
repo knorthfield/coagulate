@@ -1,7 +1,7 @@
 # Coagulate
 
 A small static site generator, written in [Blood](https://blood-lang.org). It makes a site from Markdown
-files and templates. We made it for quarterdeck.co.uk: about 2,400 pages in approximately one second.
+files and templates. We made it for quarterdeck.co.uk: about 2,400 pages in less than one second.
 
 The templates use [Stigmata](https://github.com/knorthfield/stigmata), our template language, with the syntax of Jinja2.
 
@@ -42,6 +42,11 @@ blood check && blood lint && blood test
 blood build coagulate.main -o coagulate.bin
 install -m 755 coagulate.bin ~/.local/bin/coagulate
 ```
+
+`site/` is the website of Coagulate. It is also an example and a test: it uses each feature. After a change to the
+program, build it (`cd site && coagulate build`). `node make-images.mjs` makes its still images again.
+
+`benchmark/benchmark.py` compares Coagulate with Hugo, Zola, Cobalt, Eleventy and Jekyll. It uses the tools that are in `PATH`.
 
 ## Licence
 

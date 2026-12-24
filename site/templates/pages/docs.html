@@ -1,0 +1,12 @@
+{% extends "layouts/base.html" %}
+{% from "components/ui.html" import band %}
+{% block title %}Documentation | {{ site.name }}{% endblock %}
+{% block content %}
+{% call band("docs", "documentation", "all of it. you can read it in some minutes.") %}
+    <dl class="pairs">
+        {% for doc in docs %}
+        <div><dt><a href="{{ doc.path }}">{{ doc.title | lower }}</a></dt><dd>{{ doc.description }}</dd></div>
+        {% endfor %}
+    </dl>
+{% endcall %}
+{% endblock %}

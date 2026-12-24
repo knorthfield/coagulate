@@ -1,0 +1,81 @@
+{% extends "layouts/base.html" %}
+{% from "components/ui.html" import scene, stamp, band %}
+{% block title %}{{ site.name }}: a small, fast static site generator{% endblock %}
+{% block content %}
+<section class="hero">
+    {{ scene("cells", class="field") }}
+    <h1>{{ site.name | upper }}</h1>
+    <p class="lead">
+        a small, {% call stamp("#speed") %}very fast{% endcall %} static site generator.<br>
+        {% call stamp("#content-files") %}Markdown{% endcall %} in, {% call stamp("#strict") %}checked{% endcall %} HTML out.<br>
+        one program, written in <a href="https://blood-lang.org">Blood</a>. no runtime, no plugins, no node_modules.
+    </p>
+    <p class="warning"><strong>early software.</strong> it has what our own sites need, and it can change without notice.</p>
+    <pre class="command"><code>git clone {{ site.repository }}
+cd coagulate/site && coagulate build</code></pre>
+    <p><a class="red" href="/docs/start/">how to install it</a></p>
+</section>
+
+{% call band("speed", "really fast", "every build is a full build. it is so fast that there is no need to guess which pages changed.") %}
+    {% set slowest = data.benchmark.results | max("seconds") %}
+    <dl class="bars">
+        {% for row in data.benchmark.results %}
+        <div{% if row.name == site.name %} class="own"{% endif %}>
+            <dt>{{ row.name }} <em>{{ row.language }}</em></dt>
+            <dd><span class="bar" style="width: {{ (row.seconds / slowest.seconds * 75) | fixed(1) }}%"></span><strong>{{ row.seconds | fixed(2) }} s</strong></dd>
+        </div>
+        {% endfor %}
+    </dl>
+    <p class="small">{{ data.benchmark.pages }} Markdown pages and a list of all of them, from an empty output folder. the median of {{ data.benchmark.rounds }} builds on a virtual machine with 2 processors, December 2026. Zola 0.23.6, Hugo 0.173.1, Eleventy 3.2.0, Cobalt 0.20.4, Jekyll 4.4.1.</p>
+    <p class="small">the other tools are more mature, and do much more. <a href="{{ site.repository }}/tree/main/benchmark">run the benchmark yourself</a>.</p>
+{% endcall %}
+
+{% call band("content-files", "files are the site", "a Markdown file is a page. a folder with a name such as _notes is a collection. the front matter holds the data.") %}
+    <pre><code><i>source/</i>
+  about.md             <b>/about/</b>
+  _notes/a-clot.md     <b>/notes/a-clot/</b>
+  images/drop.png      <b>/images/drop.png</b>
+<i>templates/</i>
+  layouts/note.html    <s>the frame of each note</s>
+  pages/index.html     <b>/</b>
+<i>data/</i>
+  speed.json           <s>data.speed in each template</s></code></pre>
+{% endcall %}
+
+{% call band("strict", "faults stop the build", "a missing value is an error, not an empty space on your page. the output does not change until all pages are correct.") %}
+    <pre><code>$ coagulate build
+<b>Build failed:</b> templates/pages/prices.html:3: "price" has no value (for the page prices/index.html)</code></pre>
+    {{ scene("cell", class="square") }}
+{% endcall %}
+
+{% call band("templates", "templates that you know", "Stigmata has the syntax of Jinja2: inheritance, macros, loops and filters. it escapes HTML by default.") %}
+    {% set source %}{% raw %}
+{% for note in notes[:3] %}
+  <a href="{{ note.path }}">{{ note.title }}</a>
+  {{ note.date | date("j F Y") }}
+{% endfor %}
+{% endraw %}{% endset %}
+    <pre><code>{{ source | to_text | trim }}</code></pre>
+    <ul class="notes">
+        {% for note in notes[:3] %}
+        <li><a href="{{ note.path }}">{{ note.title }}</a> <time datetime="{{ note.date }}">{{ note.date | date("j F Y") }}</time></li>
+        {% endfor %}
+    </ul>
+    <p><a class="red" href="/templates/">more examples, with their results</a></p>
+{% endcall %}
+
+{% call band("watch", "save, and it is there", "coagulate watch builds the site again after each change. a mistake shows an error, and the watch continues.") %}
+    {{ scene("drop", class="wide") }}
+    <pre><code>$ coagulate watch
+Built 2426 pages in 449 ms: 0 files written, 0 removed</code></pre>
+{% endcall %}
+
+{% call band("small", "small on purpose", "less to learn, and less to break. we add a feature when a real site needs it.") %}
+    <dl class="pairs">
+        <div><dt>it has</dt><dd>collections, drafts, future dates, data files, environments, clean URLs, watch</dd></div>
+        <div><dt>it has not</dt><dd>plugins, themes, a server, image processing, pagination, search</dd></div>
+        <div><dt>it cannot</dt><dd>use the network. the program has no permission for it, and the compiler checks this</dd></div>
+    </dl>
+    {{ scene("net", class="wide") }}
+{% endcall %}
+{% endblock %}

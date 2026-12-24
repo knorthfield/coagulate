@@ -1,0 +1,10 @@
+{% extends "layouts/base.html" %}
+{% from "components/ui.html" import scene %}
+{% block title %}Page not found | {{ site.name }}{% endblock %}
+{% block content %}
+<section class="hero">
+    {{ scene("drop", class="field") }}
+    <h1>404</h1>
+    <p class="lead">there is no page here.<br><a class="red" href="/">go to the start</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,108 @@
+{% extends "layouts/base.html" %}
+{% from "components/ui.html" import band, example %}
+{% block title %}Templates | {{ site.name }}{% endblock %}
+{% block content %}
+{% call band("templates", "templates", "each result on this page is live: the build makes it from the code next to it.") %}
+{% set source %}{% raw %}
+{% for n in 1..=10 if n % 3 == 0 %}
+  {{ n }}{{ "" if loop.last else "," }}
+{% endfor %}
+{% endraw %}{% endset %}
+{% call example("a loop with a condition", source) %}
+{% for n in 1..=10 if n % 3 == 0 %}
+  {{ n }}{{ "" if loop.last else "," }}
+{% endfor %}
+{% endcall %}
+{% set source %}{% raw %}
+{% macro box(title) %}
+  <b>{{ title }}</b>: {{ caller() }}
+{% endmacro %}
+{% call box("type") %}O negative{% endcall %}
+{% endraw %}{% endset %}
+{% call example("a macro with a body", source) %}
+{% macro box(title) %}
+  <b>{{ title }}</b>: {{ caller() }}
+{% endmacro %}
+{% call box("type") %}O negative{% endcall %}
+{% endcall %}
+{% set source %}{% raw %}
+{% set types = ["O", "AB", "B", "A"] %}
+{{ types | sort | join(" < ") }}
+{% endraw %}{% endset %}
+{% call example("sort, take and join", source) %}
+{% set types = ["O", "AB", "B", "A"] %}
+{{ types | sort | join(" < ") }}
+{% endcall %}
+{% set source %}{% raw %}
+{% set tests = [
+  {"name": "lexer", "ok": true},
+  {"name": "parser", "ok": true},
+  {"name": "luck", "ok": false},
+] %}
+{% for group in tests | group_by("ok") %}
+  {{ "pass" if group.key else "fail" }}:
+  {{ group.items | map("name") | join(", ") }}.
+{% endfor %}
+{% endraw %}{% endset %}
+{% call example("group a list", source) %}
+{% set tests = [
+  {"name": "lexer", "ok": true},
+  {"name": "parser", "ok": true},
+  {"name": "luck", "ok": false},
+] %}
+{% for group in tests | group_by("ok") %}
+  {{ "pass" if group.key else "fail" }}:
+  {{ group.items | map("name") | join(", ") }}.
+{% endfor %}
+{% endcall %}
+{% set source %}{% raw %}
+{{ "<script>alert(1)</script>" }}
+{% endraw %}{% endset %}
+{% call example("HTML is escaped", source) %}
+{{ "<script>alert(1)</script>" }}
+{% endcall %}
+{% set source %}{% raw %}
+{{ "  a scab is a small static site " | trim | title }}.
+{{ "a very long sentence about blood" | truncate_words(4, "…") }}
+{% endraw %}{% endset %}
+{% call example("text", source) %}
+{{ "  a scab is a small static site " | trim | title }}.
+{{ "a very long sentence about blood" | truncate_words(4, "…") }}
+{% endcall %}
+{% set source %}{% raw %}
+{{ "2026-12-24" | date("l j F Y") }}
+{% endraw %}{% endset %}
+{% call example("dates", source) %}
+{{ "2026-12-24" | date("l j F Y") }}
+{% endcall %}
+{% set source %}{% raw %}
+{{ (0.64 / 12 * 100) | fixed(1) }}% of the time,
+and {{ 2481344 | file_size }} on the disk
+{% endraw %}{% endset %}
+{% call example("numbers", source) %}
+{{ (0.64 / 12 * 100) | fixed(1) }}% of the time,
+and {{ 2481344 | file_size }} on the disk
+{% endcall %}
+{% set source %}{% raw %}
+{% set sum = {"drops": 0} %}
+{% for n in 0..5 %}
+  {% set sum.drops = sum.drops + n %}
+{% endfor %}
+{{ sum.drops }} drops
+{% endraw %}{% endset %}
+{% call example("change a value in a loop", source) %}
+{% set sum = {"drops": 0} %}
+{% for n in 0..5 %}
+  {% set sum.drops = sum.drops + n %}
+{% endfor %}
+{{ sum.drops }} drops
+{% endcall %}
+{% set source %}{% raw %}
+{{ page.subtitle | default("no subtitle") }}
+{% endraw %}{% endset %}
+{% call example("a default for a missing value", source) %}
+{{ page.subtitle | default("no subtitle") }}
+{% endcall %}
+<p>the full list of tags and filters is in the <a class="red" href="https://github.com/knorthfield/stigmata#readme">Stigmata README</a>.</p>
+{% endcall %}
+{% endblock %}

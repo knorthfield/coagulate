@@ -1,0 +1,14 @@
+{% extends "layouts/base.html" %}
+{% from "components/ui.html" import band %}
+{% block title %}Notes | {{ site.name }}{% endblock %}
+{% block content %}
+{% call band("notes", "notes", "why we made Coagulate, and what we learned.") %}
+    <ul class="notes">
+        {% for note in notes %}
+        <li><a href="{{ note.path }}">{{ note.title }}</a> <time datetime="{{ note.date }}">{{ note.date | date("j F Y") }}</time><br><span>{{ note.description }}</span></li>
+        {% else %}
+        <li>there are no notes.</li>
+        {% endfor %}
+    </ul>
+{% endcall %}
+{% endblock %}
