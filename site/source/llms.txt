@@ -7,7 +7,7 @@ from your memory of Blade, Jinja2, Vue or JSX. This file is the reference.
 ## Work in this order
 
 1. Make sure that `coagulate` is installed: `command -v coagulate`. If not, see "Install" at the end.
-2. Write `coagulate.toml`, the templates, then the content.
+2. Write `coagulate.blood`, the templates, then the content.
 3. Run `coagulate build` in the folder of the site. It has no other output than one line, and exit code 0 for a correct build.
 4. If it says "Build failed", read the file and line in the message, correct that place, and build again. The output does not
    change until all pages are correct.
@@ -16,14 +16,14 @@ from your memory of Blade, Jinja2, Vue or JSX. This file is the reference.
 ## Commands
 
     coagulate build                    writes build_local/
-    coagulate build --env production   writes build_production/, with the values of [env.production.site]
-    coagulate watch                    builds again after each change (start it again after a change to coagulate.toml)
+    coagulate build --env production   writes build_production/, with the values of Env "production"
+    coagulate watch                    builds again after each change (start it again after a change to coagulate.blood)
 
 There is no web server, no `init` and no `--help`. To look at a site: `npx serve build_local`.
 
 ## Files
 
-    coagulate.toml                the configuration (necessary)
+    coagulate.blood               the configuration (necessary)
     source/index.md               /            if its front matter has `layout`
     source/about.md               /about/      if its front matter has `layout`; without `layout` there is no page
     source/_notes/first.md        an item of the collection `notes`: /notes/first/
@@ -40,21 +40,33 @@ There is no web server, no `init` and no `--help`. To look at a site: `npx serve
 Two files must not give the same address. For example, `source/index.md` and `templates/pages/index.html` are a fault.
 Put `build_*/` in `.gitignore`.
 
-## coagulate.toml
+## coagulate.blood
 
-    publish = ["_headers", "_redirects"]   # optional; before the first [table]
+The configuration is data in the syntax of Blood. Coagulate reads it, and runs nothing in it.
 
-    [site]                                 # free values: `site.name`, `site.base_url` ...
-    name = "Example"
-    base_url = "https://example.com"       # no "/" at the end; used for `page.url`
+    Site {
+        name: "Example"                        // free values: `site.name`, `site.base_url` ...
+        base_url: "https://example.com"        // no "/" at the end; used for `page.url`
+        links: Links { github: "https://.." }  // a record is a dict: `site.links.github`. Its name is free
 
-    [collections.notes]                    # the folder source/_notes/
-    layout = "note.html"                   # optional: without it, the items get no page
-    path = "notes"                         # optional: the first part of the address; the name if absent
-    sort = "-date"                         # optional: a name in the front matter; "-" is highest first
+        publish: ["_headers", "_redirects"]    // optional
+        collections: [                         // optional
+            Collection {
+                name: "notes"                  // the folder source/_notes/
+                layout: "note.html"            // optional: without it, the items get no page
+                path: "notes"                  // optional: the first part of the address; the name if absent
+                sort: "-date"                  // optional: a name in the front matter; "-" is highest first
+            }
+        ]
+        env: [                                 // optional: `coagulate build --env production`
+            Env { name: "production", site: Site { base_url: "https://www.example.com" } }  // replaces values of the site
+        ]
+    }
 
-    [env.production.site]                  # optional: replaces values of [site] in this environment
-    base_url = "https://www.example.com"
+- A value is a text in double quotes, a number, `true`, `false`, a list `[ ]` or a record `Name { field: value }`.
+- A comma or a new line separates the values. A comment starts with `//`.
+- In a text, only `\"`, `\\`, `\n` and `\t` are special. A text stays on one line.
+- `publish`, `collections` and `env` are not in `site`. A wrong name in `Collection` or `Env` is a fault.
 
 `sort` compares numbers as numbers (`order: 2` is before `order: 10`), and all other values as text. Items with the same
 value are in the order of their file names.
@@ -81,7 +93,7 @@ value are in the order of their file names.
 
 Every template and component sees:
 
-- `site`: the `[site]` values.
+- `site`: the values of `Site`, without `publish`, `collections` and `env`.
 - `data`: `data/<name>.json` is `data.<name>`.
 - `page`: the front matter of this page, and `page.path` (`/about/`), `page.url` (`base_url` + path), `page.slug`, and
   `page.content` (the HTML; only for Markdown pages, thus not in `templates/pages/`).
@@ -193,15 +205,13 @@ is optional, say so:
 
 ## A complete small site
 
-coagulate.toml:
+coagulate.blood:
 
-    [site]
-    name = "Example"
-    base_url = "https://example.com"
-
-    [collections.notes]
-    layout = "note.html"
-    sort = "-date"
+    Site {
+        name: "Example"
+        base_url: "https://example.com"
+        collections: [Collection { name: "notes", layout: "note.html", sort: "-date" }]
+    }
 
 templates/components/layout.html:
 

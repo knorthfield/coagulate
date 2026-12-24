@@ -35,7 +35,7 @@ install -m 755 coagulate.bin ~/.local/bin/coagulate
 
 `build()` in `build.blood` does these steps in this order:
 
-1. `parse_config` reads `coagulate.toml`. `[env.<name>.site]` replaces values of `[site]`.
+1. `parse_config` reads `coagulate.blood`: data in the syntax of Blood (`config_parser.blood`). The `site` of an `Env` replaces values of the site.
 2. `load_templates` parses all of `templates/`, then checks all components, also those that no page uses.
 3. `load_content` makes the list of pages from three sources: collections (`source/_<name>/`), Markdown files in `source/`
    that have a `layout`, and `templates/pages/`. It also lists the files to copy.
@@ -47,7 +47,7 @@ Keep these rules:
 
 - A fault must not change the output. All checks of content and templates come before the first write.
 - Each problem is a `Fault` with a message that names the file, and the line if it is known. The tests compare the messages.
-- TOML, YAML and JSON values all become `daywalker.Value`: this is the one data type for templates.
+- Configuration, YAML and JSON values all become `daywalker.Value`: this is the one data type for templates.
 
 Coagulate reads and writes files only through `std.sys.Fs`. Thus the tests in `build_tests.blood` build a small site in memory
 (`MemFs`, with a fixed clock): `make_site()` makes it, and `fault_with()` gives the fault after one file changes.

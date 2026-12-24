@@ -1,30 +1,23 @@
 namespace coagulate
 
-priv const CONFIG: str = r#"
-publish = ["_headers"]
-
-[site]
-name = "Tom & Co"
-base_url = ""
-
-[env.production.site]
-base_url = "https://example.com"
-
-[collections.articles]
-layout = "layouts/article.html"
-
-[collections.studies]
-layout = "layouts/article.html"
-path = "evidence"
-sort = "-date"
-
-[collections.quotes]
+priv const CONFIG: str = r#"/// A test site.
+Site {
+    name: "Tom & Co"
+    base_url: ""
+    publish: ["_headers"]
+    collections: [
+        Collection { name: "articles", layout: "layouts/article.html" }
+        Collection { name: "studies", layout: "layouts/article.html", path: "evidence", sort: "-date" },
+        Collection { name: "quotes" },
+    ]
+    env: [Env { name: "production", site: Site { base_url: "https://example.com" } }]
+}
 "#
 
 /// Put a small site in the in-memory file system.
 fn make_site() needs { std.sys.Fs } fails { std.sys.IoError } {
     let files: Vec<(str, str)> = [
-        ("coagulate.toml", CONFIG),
+        ("coagulate.blood", CONFIG),
         ("data/stats.json", "{\"count\": 12}"),
         ("source/_headers", "h"),
         ("source/_plan.md", "secret"),
@@ -76,7 +69,7 @@ test "an environment changes the site values and the output folder" {
         make_site()?
         let _ = build("production")?
         assert read_file("build_production/leadership/index.html")?.starts_with("<title>Lead</title>https://example.com/leadership/|")
-        assert (try build("staging")).err() == .Some(Fault { message: "coagulate.toml: there is no [env.staging]" })
+        assert (try build("staging")).err() == .Some(Fault { message: "coagulate.blood: there is no Env with the name \"staging\"" })
     }
 }
 
@@ -127,10 +120,10 @@ test "a collection sorts numbers as numbers" {
         std.sys.Fs.make_dir_all("templates/pages")?
         for step in [("a", "9"), ("b", "2.5"), ("c", "10"), ("d", "2")] { std.sys.write_text("source/_steps/${step.0}.md", "---\norder: ${step.1}\n---\n")? }
         std.sys.write_text("templates/pages/index.html", "@for step in steps { {{ step.slug }} }")?
-        std.sys.write_text("coagulate.toml", "[collections.steps]\nsort = \"order\"\n")?
+        std.sys.write_text("coagulate.blood", "Site { collections: [Collection { name: \"steps\", sort: \"order\" }] }")?
         let _ = build("")?
         assert read_file("build_local/index.html")? == "dbac"
-        std.sys.write_text("coagulate.toml", "[collections.steps]\nsort = \"-order\"\n")?
+        std.sys.write_text("coagulate.blood", "Site { collections: [Collection { name: \"steps\", sort: \"-order\" }] }")?
         let _ = build("")?
         assert read_file("build_local/index.html")? == "cabd"
     }

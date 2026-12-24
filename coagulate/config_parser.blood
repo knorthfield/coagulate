@@ -1,0 +1,161 @@
+namespace coagulate
+
+/// A value in `coagulate.blood`. The file is data in the syntax of Blood: Coagulate reads it, and runs nothing.
+priv enum Setting {
+    Plain { value: daywalker.Value }
+    List { items: Vec<Setting> }
+    Record { record: Record }
+}
+
+/// `Name { field: value }`
+priv struct Record { name: str, line: u64, fields: Vec<Field> }
+
+priv struct Field { name: str, line: u64, value: Setting }
+
+priv struct ConfigParser { text: str, at: u64, line: u64 }
+
+priv fn config_fault(line: u64, message: str) -> Fault { Fault { message: "coagulate.blood:$line: $message" } }
+
+fn ConfigParser.fault(p: ConfigParser, message: str) -> Fault { config_fault(p.line, message) }
+
+/// The next byte, or 0 at the end.
+fn ConfigParser.peek(p: ConfigParser) -> u8 { if p.at < p.text.len() { p.text.byte(p.at) } else { 0 } }
+
+/// Skip white space and comments. True when a new line was in it.
+fn ConfigParser.skip_space(mut p: ConfigParser) -> bool {
+    let start = p.line
+    while p.at < p.text.len() {
+        let b = p.peek()
+        if b == '/' && p.at + 1 < p.text.len() && p.text.byte(p.at + 1) == '/' {
+            while p.at < p.text.len() && p.peek() != '\n' { p.at += 1 }
+            continue
+        }
+        if b != ' ' && b != '\t' && b != '\r' && b != '\n' { break }
+        if b == '\n' { p.line += 1 }
+        p.at += 1
+    }
+    p.line > start
+}
+
+/// Take `symbol` if it is next, after white space.
+fn ConfigParser.take(mut p: ConfigParser, symbol: u8) -> bool {
+    let _ = p.skip_space()
+    let found = p.peek() == symbol
+    if found { p.at += 1 }
+    found
+}
+
+priv fn is_letter(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' }
+
+priv fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+fn ConfigParser.take_name(mut p: ConfigParser) -> str fails { Fault } {
+    let _ = p.skip_space()
+    let start = p.at
+    if !is_letter(p.peek()) { fail p.fault("a name must be here") }
+    while is_letter(p.peek()) || is_digit(p.peek()) { p.at += 1 }
+    p.text[start..p.at].clone()
+}
+
+/// The rest of a text, after its first quote.
+fn ConfigParser.take_text(mut p: ConfigParser) -> str fails { Fault } {
+    let result = ""
+    let start = p.at
+    while p.at < p.text.len() && p.peek() != '\n' {
+        let b = p.peek()
+        if b == '"' {
+            result.push(p.text[start..p.at])
+            p.at += 1
+            return result
+        }
+        if b == '\\' {
+            result.push(p.text[start..p.at])
+            p.at += 1
+            match p.peek() {
+                '"' => result.push("\""),
+                '\\' => result.push("\\"),
+                'n' => result.push("\n"),
+                't' => result.push("\t"),
+                _ => fail p.fault("after \"\\\" a text can have only \", \\, n or t"),
+            }
+            start = p.at + 1
+        }
+        p.at += 1
+    }
+    fail p.fault("the text has no end quote on its line")
+}
+
+fn ConfigParser.take_number(mut p: ConfigParser) -> daywalker.Value fails { Fault } {
+    let start = p.at
+    if p.peek() == '-' { p.at += 1 }
+    while is_digit(p.peek()) || p.peek() == '_' || p.peek() == '.' { p.at += 1 }
+    let text = p.text[start..p.at].clone().replace("_", "")
+    if text.contains(".") {
+        return daywalker.Value.Float(std.num.parse_f64(text) catch { _ => fail p.fault("\"$text\" is not a number") })
+    }
+    daywalker.Value.Int(std.num.parse_i64(text) catch { _ => fail p.fault("\"$text\" is not a number, or is too large") })
+}
+
+/// True when a list or a record goes on after a value. A comma or a new line separates the values.
+fn ConfigParser.goes_on(mut p: ConfigParser, close: u8) -> bool fails { Fault } {
+    let has_newline = p.skip_space()
+    let has_comma = p.take(',')
+    if p.take(close) { return false }
+    if p.at >= p.text.len() { fail p.fault("the file ends before the closing bracket") }
+    if !has_comma && !has_newline { fail p.fault("a comma or a new line must be here") }
+    true
+}
+
+fn ConfigParser.take_value(mut p: ConfigParser) -> Setting fails { Fault } {
+    let _ = p.skip_space()
+    let b = p.peek()
+    if b == '"' {
+        p.at += 1
+        return .Plain(daywalker.Value.Str(p.take_text()?))
+    }
+    if is_digit(b) || b == '-' { return .Plain(p.take_number()?) }
+    if p.take('[') {
+        let items: Vec<Setting> = []
+        let has_more = !p.take(']')
+        while has_more {
+            items.push(p.take_value()?)
+            has_more = p.goes_on(']')?
+        }
+        return .List(items)
+    }
+    if !is_letter(b) { fail p.fault("a value must be here: a text in double quotes, a number, true, false, a list or a record") }
+    let line = p.line
+    let name = p.take_name()?
+    if name == "true" || name == "false" { return .Plain(daywalker.Value.Bool(name == "true")) }
+    .Record(p.take_fields(name, line)?)
+}
+
+/// The fields of the record `name`, with the brackets.
+fn ConfigParser.take_fields(mut p: ConfigParser, name: str, line: u64) -> Record fails { Fault } {
+    if !p.take('{') { fail p.fault("\"$name\" is not a value. A text has double quotes, and a record has { } after its name") }
+    let fields: Vec<Field> = []
+    let has_more = !p.take('}')
+    while has_more {
+        let field = p.take_name()?
+        let field_line = p.line
+        for known in fields {
+            if known.name == field { fail p.fault("\"$field\" is in $name two times") }
+        }
+        if !p.take(':') { fail p.fault("a \":\" must be after \"$field\"") }
+        fields.push(Field { name: field, line: field_line, value: p.take_value()? })
+        has_more = p.goes_on('}')?
+    }
+    Record { name: name.clone(), line, fields }
+}
+
+/// Read the one record in the file.
+priv fn parse_record(text: str) -> Record fails { Fault } {
+    let p = ConfigParser { text: text.clone(), at: 0, line: 1 }
+    let _ = p.skip_space()
+    let line = p.line
+    let name = p.take_name()?
+    let record = p.take_fields(name, line)?
+    let _ = p.skip_space()
+    if p.at < p.text.len() { fail p.fault("nothing can be after the end of $name") }
+    record
+}

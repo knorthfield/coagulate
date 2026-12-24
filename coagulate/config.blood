@@ -18,57 +18,126 @@ pub struct Config {
     pub collections: Vec<Collection>
 }
 
-priv fn from_toml(value: toml.Value) -> daywalker.Value {
-    match value {
-        .Str(v) => daywalker.Value.Str(v.clone()),
-        .Int(v) => daywalker.Value.Int(v),
-        .Float(v) => daywalker.Value.Float(v),
-        .Bool(v) => daywalker.Value.Bool(v),
-        .DateTime { raw, .. } => daywalker.Value.Str(raw.clone()),
-        .Array(items) => daywalker.Value.List([from_toml(item) for item in items]),
-        .Table(entries) => {
+priv fn text_member(value: daywalker.Value, name: str) -> str {
+    if value.get_view(name) is .Some(member) { member.text_of() ?? "" } else { "" }
+}
+
+/// A free value of the site. Each record in it becomes a dict, and its name does not matter.
+priv fn to_value(setting: Setting) -> daywalker.Value fails { Fault } {
+    match setting {
+        .Plain(value) => value.clone(),
+        .List(items) => {
+            let values: Vec<daywalker.Value> = []
+            for item in items { values.push(to_value(item)?) }
+            daywalker.Value.List(values)
+        }
+        .Record(record) => {
+            if record.name == "Site" || record.name == "Collection" || record.name == "Env" {
+                fail config_fault(record.line, "${record.name} cannot be here")
+            }
             let dict = daywalker.Value.empty_dict()
-            for entry in entries { dict.set(entry.key, from_toml(entry.value)) }
+            for field in record.fields { dict.set(field.name, to_value(field.value)?) }
             dict
         }
     }
 }
 
-priv fn text_member(value: daywalker.Value, name: str) -> str {
-    if value.get_view(name) is .Some(member) { member.text_of() ?? "" } else { "" }
+priv fn to_text(field: Field) -> str fails { Fault } {
+    if field.value is .Plain(value) {
+        if value is .Str(text) { return text.clone() }
+    }
+    fail config_fault(field.line, "\"${field.name}\" must be a text")
 }
 
-/// Read `coagulate.toml`. The members of `[env.<env>.site]` replace those of `[site]`.
+/// The items of a list of records with the name `wanted`.
+priv fn records_in(field: Field, wanted: str) -> Vec<Record> fails { Fault } {
+    let .List(items) = field.value else { fail config_fault(field.line, "\"${field.name}\" must be a list") }
+    let records: Vec<Record> = []
+    for item in items {
+        if item is .Record(record) {
+            if record.name == wanted {
+                records.push(record.clone())
+                continue
+            }
+        }
+        fail config_fault(field.line, "each item of \"${field.name}\" must be $wanted { .. }")
+    }
+    records
+}
+
+priv fn to_collection(record: Record) -> Collection fails { Fault } {
+    let collection = Collection { name: "", layout: "", path: "", sort: "" }
+    for field in record.fields {
+        let text = to_text(field)?
+        match field.name {
+            "name" => { collection.name = text }
+            "layout" => { collection.layout = text }
+            "path" => { collection.path = text }
+            "sort" => { collection.sort = text }
+            _ => fail config_fault(field.line, "Collection has no \"${field.name}\". It has name, layout, path and sort"),
+        }
+    }
+    if collection.name.is_empty() { fail config_fault(record.line, "Collection must have a \"name\"") }
+    if collection.path.is_empty() { collection.path = collection.name.clone() }
+    collection
+}
+
+/// An environment: its name, and the values that it changes.
+priv fn to_environment(record: Record) -> (str, Vec<Field>) fails { Fault } {
+    let name = ""
+    let changes: Vec<Field> = []
+    for field in record.fields {
+        if field.name == "name" { name = to_text(field)?; continue }
+        if field.name != "site" { fail config_fault(field.line, "Env has no \"${field.name}\". It has name and site") }
+        let .Record(site) = field.value else { fail config_fault(field.line, "\"site\" must be Site { .. }") }
+        if site.name != "Site" { fail config_fault(field.line, "\"site\" must be Site { .. }") }
+        for change in site.fields {
+            if change.name == "publish" || change.name == "collections" || change.name == "env" {
+                fail config_fault(change.line, "an environment cannot change \"${change.name}\"")
+            }
+            changes.push(change.clone())
+        }
+    }
+    if name.is_empty() { fail config_fault(record.line, "Env must have a \"name\"") }
+    (name, changes)
+}
+
+/// Read `coagulate.blood`. The `site` of the environment `env` replaces values of the site.
 pub fn parse_config(text: str, env: str) -> Config fails { Fault } {
-    let parsed = toml.parse(text) catch { e => fail Fault { message: "coagulate.toml:${e.line}: ${e.msg}" } }
-    let root = from_toml(parsed)
-    let site = if root.get_view("site") is .Some(member) { member.to_owned() } else { daywalker.Value.empty_dict() }
-    if !env.is_empty() {
-        let .Some(environments) = root.get_view("env") else { fail Fault { message: "coagulate.toml: there is no [env.$env]" } }
-        let .Some(chosen) = environments.get_view(env) else { fail Fault { message: "coagulate.toml: there is no [env.$env]" } }
-        if chosen.get_view("site") is .Some(changes) {
-            if changes is .Dict { keys, values } {
-                for i in 0..keys.len() { site.set(keys[i], values[i].clone()) }
+    let root = parse_record(text)?
+    if root.name != "Site" { fail config_fault(root.line, "the file must start with Site { .. }") }
+    let config = Config { site: daywalker.Value.empty_dict(), publish: [], collections: [] }
+    let changes: Vec<Field> = []
+    let has_env = env.is_empty()
+    for field in root.fields {
+        match field.name {
+            "publish" => {
+                let .List(items) = field.value else { fail config_fault(field.line, "\"publish\" must be a list of texts") }
+                for item in items { config.publish.push(to_text(Field { name: "publish", line: field.line, value: item.clone() })?) }
             }
-        }
-    }
-    let publish: Vec<str> = []
-    if root.get_view("publish") is .Some(names) {
-        if names is .List(items) {
-            for item in items { publish.push(item.text_of() ?? "") }
-        }
-    }
-    let collections: Vec<Collection> = []
-    if root.get_view("collections") is .Some(tables) {
-        if tables is .Dict { keys, values } {
-            for i in 0..keys.len() {
-                let path = text_member(values[i], "path")
-                collections.push(Collection {
-                    name: keys[i].clone(), layout: text_member(values[i], "layout"),
-                    path: if path.is_empty() { keys[i].clone() } else { path }, sort: text_member(values[i], "sort"),
-                })
+            "collections" => {
+                for record in records_in(field, "Collection")? {
+                    let collection = to_collection(record)?
+                    for known in config.collections {
+                        if known.name == collection.name { fail config_fault(record.line, "there are two collections with the name \"${known.name}\"") }
+                    }
+                    config.collections.push(collection)
+                }
             }
+            "env" => {
+                for record in records_in(field, "Env")? {
+                    let (name, new_values) = to_environment(record)?
+                    // Check the values of each environment, also of those that this build does not use.
+                    for change in new_values { let _ = to_value(change.value)? }
+                    if name != env { continue }
+                    changes = new_values
+                    has_env = true
+                }
+            }
+            _ => config.site.set(field.name, to_value(field.value)?),
         }
     }
-    Config { site, publish, collections }
+    if !has_env { fail Fault { message: "coagulate.blood: there is no Env with the name \"$env\"" } }
+    for change in changes { config.site.set(change.name, to_value(change.value)?) }
+    config
 }

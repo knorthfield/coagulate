@@ -6,5 +6,5 @@ Package {
     caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
     // For the calls to the operating system in `watch`.
     ffi: Ffi {}
-    deps: [Dep { name: "watch", source: .Blood, caps: [.Clock, .Env, .Fs], allow_ffi: true }, Dep { name: "yaml", source: .Blood }, Dep { name: "md", source: .Blood }, Dep { name: "toml", source: .Blood }, Dep { name: "daywalker", source: .Git { url: "https://github.com/knorthfield/daywalker.git", tag: "v0.4.1" } }]
+    deps: [Dep { name: "watch", source: .Blood, caps: [.Clock, .Env, .Fs], allow_ffi: true }, Dep { name: "yaml", source: .Blood }, Dep { name: "md", source: .Blood }, Dep { name: "daywalker", source: .Git { url: "https://github.com/knorthfield/daywalker.git", tag: "v0.4.1" } }]
 }

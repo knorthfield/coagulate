@@ -89,7 +89,7 @@ priv fn remove_old(output: str, made: Set<str>) -> u64 needs { std.sys.Fs } fail
 
 /// Build the site in the current folder. The output folder is `build_<env>`, or `build_local` when `env` is empty.
 pub fn build(env: str) -> Summary needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { Fault } {
-    let config = parse_config(read_file("coagulate.toml")?, env)?
+    let config = parse_config(read_file("coagulate.blood")?, env)?
     let today = std.time.format_date(std.time.utc(std.sys.Clock.wall()).date)
     let template_names = list_files("templates")?
     let templates = load_templates(template_names)?

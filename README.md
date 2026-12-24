@@ -14,13 +14,13 @@ expressions as in Blood.
 
 ```sh
 coagulate build                    # writes build_local/
-coagulate build --env production   # writes build_production/, with the values of [env.production.site]
+coagulate build --env production   # writes build_production/, with the values of Env "production"
 coagulate watch                    # builds again after each change
 ```
 
 | Path in the site | Result |
 |---|---|
-| `coagulate.toml` | `[site]` values, `publish`, `[collections.<name>]`, `[env.<name>.site]` |
+| `coagulate.blood` | The values of the site, `publish`, `collections` and `env`. It is data in the syntax of Blood: nothing runs |
 | `source/about.md` | `/about/`, with the template that `layout` in its front matter names. No `layout`: no page |
 | `source/_<name>/*.md` | The collection `<name>`: a page for each item if the collection has a `layout` |
 | `source/` other files | Copied. Names that start with `_` or `.` are not, unless `publish` lists them |
@@ -35,17 +35,25 @@ coagulate watch                    # builds again after each change
 - An error stops the build before any output changes. It names the file and the line.
 - A build removes the files in the output folder that it did not make.
 
-A configuration with a collection, `coagulate.toml`:
+A configuration with a collection, `coagulate.blood`:
 
-```toml
-[site]
-name = "My site"
-base_url = "https://example.com"
-
-[collections.notes]          # the folder source/_notes/
-layout = "note.html"         # templates/note.html. Without it, the items get no pages
-path = "notes"               # /notes/<file name>/
-sort = "-date"               # a name in the front matter; "-" puts the highest value first
+```blood
+Site {
+    name: "My site"
+    base_url: "https://example.com"
+    collections: [
+        Collection {
+            name: "notes"        // the folder source/_notes/
+            layout: "note.html"  // templates/note.html. Without it, the items get no pages
+            path: "notes"        // /notes/<file name>/
+            sort: "-date"        // a name in the front matter; "-" puts the highest value first
+        }
+    ]
+    env: [
+        // `coagulate build --env production` replaces these values
+        Env { name: "production", site: Site { base_url: "https://www.example.com" } }
+    ]
+}
 ```
 
 AI agents: read [`site/source/llms.txt`](site/source/llms.txt). It has all that you need to build a site.

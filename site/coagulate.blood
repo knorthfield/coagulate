@@ -1,0 +1,18 @@
+/// The website of Coagulate, made with Coagulate. It has one page.
+Site {
+    name: "Coagulate"
+    description: "Coagulate is a static site generator written in Blood. It turns Markdown files and templates into HTML."
+    base_url: "https://coagulate.exe.xyz"
+    root: "" // The folder of the site on its host, for links.
+    repository: "https://github.com/knorthfield/coagulate"
+    template_repository: "https://github.com/knorthfield/daywalker"
+    navigation: ["speed", "files", "templates", "questions", "install"]
+
+    publish: ["_headers"]
+    // No `layout`: the items get no pages of their own. The home page shows them.
+    collections: [Collection { name: "questions", sort: "order" }]
+    env: [
+        // GitHub Pages: `coagulate build --env production`.
+        Env { name: "production", site: Site { base_url: "https://knorthfield.github.io/coagulate", root: "/coagulate" } }
+    ]
+}

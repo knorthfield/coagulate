@@ -36,7 +36,7 @@ priv fn all_tools() -> Vec<Tool> {
         Tool {
             name: "Coagulate", language: "Blood", posts: "source/_posts", output: "build_local", command: ["coagulate", "build"],
             files: [
-                ("coagulate.toml", "[site]\nbase_url = \"https://example.com\"\n\n[collections.posts]\nlayout = \"post.html\"\nsort = \"-date\"\n"),
+                ("coagulate.blood", "Site {\n    base_url: \"https://example.com\"\n    collections: [Collection { name: \"posts\", layout: \"post.html\", sort: \"-date\" }]\n}\n"),
                 ("templates/post.html", article_page("{{ page.title }}", r#"{{ page.date.format("j F Y") }}"#, "{{ page.content }}")),
                 ("templates/pages/index.html", home_page("@for post in posts {", "/posts/{{ post.slug }}/", "{{ post.title }}", r#"{{ post.date.format("j F Y") }}"#, "}")),
             ],

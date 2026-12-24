@@ -1,6 +1,6 @@
 namespace coagulate
 
-/// The folders that a build reads. A change to `coagulate.toml` needs a new start.
+/// The folders that a build reads. A change to `coagulate.blood` needs a new start.
 priv const WATCHED: [str; 3] = ["source", "templates", "data"]
 
 /// Build, then build again after each change, until the program is stopped. A fault does not stop it.

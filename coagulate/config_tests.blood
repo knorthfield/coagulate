@@ -1,0 +1,65 @@
+namespace coagulate
+
+/// The fault in a configuration.
+fn config_fault_of(text: str) -> str {
+    try { let _ = parse_config(text, "")?; "no fault" } catch { Fault { message } => message }
+}
+
+test "the site can have all types of values" {
+    let config = parse_config(r#"
+// A comment, with a "quote" and a {
+Site {
+    title: "a \"b\" \\ // é", price: -1_000
+    ratio: 2.5,
+    is_new: true
+    tags: ["x", "y",]
+    empty: []
+    links: Links { github: "g", more: [Link { to: "/" }] }
+}
+"#, "")?
+    let templates = daywalker.Templates.new()
+    templates.add(daywalker.parse("t", "{{ title.raw() }}|{{ price }}|{{ ratio }}|{{ is_new }}|{{ tags.join(\"+\") }}|{{ empty.len() }}|{{ links.github }}|{{ links.more[0].to }}")?)
+    let text = templates.render("t", config.site, daywalker.Value.empty_dict()) catch { e => e.to_text() }
+    assert text == "a \"b\" \\ // é|-1000|2.5|true|x+y|0|g|/"
+}
+
+test "a collection has a path, and its name is the default" {
+    let config = parse_config("Site { collections: [Collection { name: \"a\" }, Collection { name: \"b\", path: \"c\" }] }", "")?
+    assert config.collections[0].path == "a"
+    assert config.collections[1].path == "c"
+}
+
+test "an environment replaces values, also the name of the site" {
+    let text = "Site { name: \"A\", root: \"/\", env: [Env { name: \"live\", site: Site { name: \"B\" } }] }"
+    let name = parse_config(text, "live")?.site.get_view("name")
+    assert (name is .Some(value)) && value.text_of() == .Some("B")
+    let name = parse_config(text, "")?.site.get_view("name")
+    assert (name is .Some(value)) && value.text_of() == .Some("A")
+}
+
+test "a fault in the configuration names the line" {
+    assert config_fault_of("") == "coagulate.blood:1: a name must be here"
+    assert config_fault_of("[site]") == "coagulate.blood:1: a name must be here"
+    assert config_fault_of("Page {}") == "coagulate.blood:1: the file must start with Site { .. }"
+    assert config_fault_of("Site {}\nSite {}") == "coagulate.blood:2: nothing can be after the end of Site"
+    assert config_fault_of("Site {\n    name = \"A\"\n}") == "coagulate.blood:2: a \":\" must be after \"name\""
+    assert config_fault_of("Site {\n    name: \"A\n}") == "coagulate.blood:2: the text has no end quote on its line"
+    assert config_fault_of("Site {\n    name: A\n}") == "coagulate.blood:3: \"A\" is not a value. A text has double quotes, and a record has { } after its name"
+    assert config_fault_of("Site { a: 1 b: 2 }") == "coagulate.blood:1: a comma or a new line must be here"
+    assert config_fault_of("Site {\n    a: 1\n    a: 2\n}") == "coagulate.blood:3: \"a\" is in Site two times"
+    assert config_fault_of("Site {\n    a: 1.2.3\n}") == "coagulate.blood:2: \"1.2.3\" is not a number"
+    assert config_fault_of("Site {\n    a: [1,\n") == "coagulate.blood:3: the file ends before the closing bracket"
+    assert config_fault_of("Site {\n    a: 1\n") == "coagulate.blood:3: the file ends before the closing bracket"
+}
+
+test "a wrong name in the configuration is a fault" {
+    assert config_fault_of("Site {\n    collections: [Collection {\n        name: \"a\"\n        layuot: \"b\"\n    }]\n}") == "coagulate.blood:4: Collection has no \"layuot\". It has name, layout, path and sort"
+    assert config_fault_of("Site {\n    colections: [Collection { name: \"a\" }]\n}") == "coagulate.blood:2: Collection cannot be here"
+    assert config_fault_of("Site { collections: [Collection { sort: \"a\" }] }") == "coagulate.blood:1: Collection must have a \"name\""
+    assert config_fault_of("Site { collections: [Collection { name: 1 }] }") == "coagulate.blood:1: \"name\" must be a text"
+    assert config_fault_of("Site { collections: [\"a\"] }") == "coagulate.blood:1: each item of \"collections\" must be Collection { .. }"
+    assert config_fault_of("Site { collections: [Collection { name: \"a\" }, Collection { name: \"a\" }] }") == "coagulate.blood:1: there are two collections with the name \"a\""
+    assert config_fault_of("Site { publish: \"a\" }") == "coagulate.blood:1: \"publish\" must be a list of texts"
+    assert config_fault_of("Site { env: [Env { name: \"a\", base_url: \"b\" }] }") == "coagulate.blood:1: Env has no \"base_url\". It has name and site"
+    assert config_fault_of("Site { env: [Env { name: \"a\", site: Site { publish: [] } }] }") == "coagulate.blood:1: an environment cannot change \"publish\""
+}
