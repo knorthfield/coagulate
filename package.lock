@@ -20,7 +20,7 @@ Lock {
     }
     LockedDep {
       name: "stigmata"
-      url: "https://github.com/quarterdeck/stigmata.git"
+      url: "https://github.com/knorthfield/stigmata.git"
       version: "0.3.0"
       ref: "refs/tags/v0.3.0"
       commit: "296daa1d6ee50c7b5a11ad2d41475311d51fe7cb"
