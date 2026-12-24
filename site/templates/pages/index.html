@@ -1,85 +1,154 @@
-{% extends "layouts/base.html" %}
-{% from "components/ui.html" import scene, stamp, band %}
-{% block title %}{{ site.name }}: a small, fast static site generator{% endblock %}
-{% block content %}
+<x-layout title="{{ site.name }}: a small, fast static site generator">
 <section class="hero">
-    {{ scene("cells", class="field") }}
-    <h1>{{ site.name | upper }}</h1>
+    <x-scene name="cells" class="field" />
+    <h1>{{ site.name.upper() }}</h1>
     <p class="lead">
-        a small, {% call stamp("#speed") %}very fast{% endcall %} static site generator.<br>
-        {% call stamp("#content-files") %}Markdown{% endcall %} in, {% call stamp("#strict") %}checked{% endcall %} HTML out.<br>
+        a small, <x-stamp href="#speed">very fast</x-stamp> static site generator.<br>
+        <x-stamp href="#files">Markdown</x-stamp> in, <x-stamp href="#strict">checked</x-stamp> HTML out.<br>
         one program, written in <a href="https://blood-lang.org">Blood</a>. no runtime, no plugins, no node_modules.
     </p>
     <p class="warning"><strong>early software.</strong> it has what our own sites need, and it can change without notice.</p>
-    <pre class="command"><code>git clone {{ site.repository }}
-cd coagulate/site && coagulate build</code></pre>
-    <p><a class="red" href="/docs/start/">how to install it</a></p>
+    <p><a class="red" href="#start">how to install it</a></p>
 </section>
 
-{% call band("speed", "really fast", "every build is a full build. it is so fast that there is no need to guess which pages changed.") %}
-    {% set fastest = data.benchmark.results | min("seconds") %}
-    {# A race that stops when the first drop is at the finish. main.js draws it; the plain bars are for a page without it. #}
+<x-band id="speed" title="really fast" text="every build is a full build. it is so fast that there is no need to guess which pages changed.">
+    @let results = data.benchmark.results
+    @let fastest = results.min_by_key { row => row.seconds }
+    {{-- A race that stops when the first drop is at the finish. main.js draws it; the plain bars are for a page without it. --}}
     <dl class="drips">
-        {% for row in data.benchmark.results %}
-        <div{% if row.name == site.name %} class="own"{% endif %}>
+        @for row in results {
+        @let share = fastest.seconds / row.seconds
+        <div @class { "own": row.name == site.name }>
             <dt>{{ row.name }} <em>{{ row.language }}</em></dt>
-            <dd><strong>{{ row.seconds | fixed(2) }} s</strong></dd>
-            {% set share = fastest.seconds / row.seconds %}
-            <dd class="drip" aria-hidden="true" data-drip="{{ share | round(3) }}" data-seconds="{{ (fastest.seconds * 10) | round(2) }}"><span style="height: {{ (share * 100) | fixed(1) }}%"></span></dd>
+            <dd><strong>{{ row.seconds.fixed(2) }} s</strong></dd>
+            <dd class="drip" aria-hidden="true" data-drip="{{ share.round(3) }}" data-seconds="{{ (fastest.seconds * 10).round(2) }}"><span style="height: {{ (share * 100).fixed(1) }}%"></span></dd>
         </div>
-        {% endfor %}
+        }
     </dl>
     <p class="small">the race stops when {{ fastest.name }} has built all pages. each trail shows how far the others are at that moment, at their average speed. 10 times slower than real life.</p>
     <p class="small">{{ data.benchmark.pages }} Markdown pages and a list of all of them, from an empty output folder. the median of {{ data.benchmark.rounds }} builds on a virtual machine with 2 processors, December 2026. Zola 0.23.6, Hugo 0.173.1, Eleventy 3.2.0, Cobalt 0.20.4, Jekyll 4.4.1.</p>
     <p class="small">the other tools are more mature, and do much more. <a href="{{ site.repository }}/tree/main/benchmark">run the benchmark yourself</a>.</p>
-{% endcall %}
+</x-band>
 
-{% call band("content-files", "files are the site", "a Markdown file is a page. a folder with a name such as _notes is a collection. the front matter holds the data.") %}
+<x-band id="files" title="files are the site" text="a Markdown file is a page. a folder with a name such as _notes is a collection. the front matter holds the data.">
     <pre><code><i>source/</i>
-  about.md             <b>/about/</b>
-  _notes/a-clot.md     <b>/notes/a-clot/</b>
-  images/drop.png      <b>/images/drop.png</b>
+  about.md               <b>/about/</b>
+  _notes/a-clot.md       <b>/notes/a-clot/</b>
+  images/drop.png        <b>/images/drop.png</b>
 <i>templates/</i>
-  layouts/note.html    <s>the frame of each note</s>
-  pages/index.html     <b>/</b>
+  components/note.html   <s>the frame of each note</s>
+  pages/index.html       <b>/</b>
 <i>data/</i>
-  speed.json           <s>data.speed in each template</s></code></pre>
-{% endcall %}
+  speed.json             <s>data.speed in each template</s></code></pre>
+</x-band>
 
-{% call band("strict", "faults stop the build", "a missing value is an error, not an empty space on your page. the output does not change until all pages are correct.") %}
+<x-band id="templates" title="components, not copies" text="Daywalker is our template language: components as in Laravel's Blade, expressions as in Blood. each result here is live, made by the build from the code next to it.">
+    <x-example title="components/blood-type.html: a component says what it needs">
+        <x-slot:code>
+@raw {
+@props {
+    name: str
+    is_rare: bool = false
+}
+<b @class { "type", "red": is_rare }>
+    {{ name }}
+</b>
+}
+        </x-slot>
+        <x-blood-type name="O+" /> <x-blood-type name="AB-" is_rare />
+    </x-example>
+    <x-example title="use it in a loop">
+        <x-slot:code>
+@raw {
+@for name in ["A+", "B-", "AB-"] {
+    <x-blood-type {name}
+        is_rare={name.ends_with("-")} />
+}
+}
+        </x-slot>
+@for name in ["A+", "B-", "AB-"] {
+    <x-blood-type {name}
+        is_rare={name.ends_with("-")} />
+}
+    </x-example>
+    <x-example title="filter, group and join">
+        <x-slot:code>
+@raw {
+@let tests = [
+    { name: "lexer", ok: true },
+    { name: "parser", ok: true },
+    { name: "luck", ok: false },
+]
+@for (ok, group) in tests.group_by { t => t.ok } {
+    {{ if ok { "pass" } else { "fail" } }}:
+    {{ group.map { t => t.name }.join(", ") }}.
+}
+}
+        </x-slot>
+@let tests = [
+    { name: "lexer", ok: true },
+    { name: "parser", ok: true },
+    { name: "luck", ok: false },
+]
+@for (ok, group) in tests.group_by { t => t.ok } {
+    {{ if ok { "pass" } else { "fail" } }}:
+    {{ group.map { t => t.name }.join(", ") }}.
+}
+    </x-example>
+    <x-example title="HTML is escaped, and dates are easy">
+        <x-slot:code>
+@raw {
+{{ "<script>alert(1)</script>" }}
+{{ "2026-12-24".format("l j F Y") }}
+}
+        </x-slot>
+{{ "<script>alert(1)</script>" }}
+{{ "2026-12-24".format("l j F Y") }}
+    </x-example>
+    <p><a class="red" href="{{ site.template_repository }}#readme">all of the language, on one page</a></p>
+</x-band>
+
+<x-band id="strict" title="faults stop the build" text="a missing value or a wrong property is an error, not an empty space on your page. the output does not change until all pages are correct.">
     <pre><code>$ coagulate build
-<b>Build failed:</b> templates/pages/prices.html:3: "price" has no value (for the page prices/index.html)</code></pre>
-    {{ scene("cell", class="square") }}
-{% endcall %}
+<b>Build failed:</b> templates/pages/index.html:12: &lt;x-button&gt; has no property "colour"; did you mean "color"?
 
-{% call band("templates", "templates that you know", "Stigmata has the syntax of Jinja2: inheritance, macros, loops and filters. it escapes HTML by default.") %}
-    {% set source %}{% raw %}
-{% for note in notes[:3] %}
-  <a href="{{ note.path }}">{{ note.title }}</a>
-  {{ note.date | date("j F Y") }}
-{% endfor %}
-{% endraw %}{% endset %}
-    <pre><code>{{ source | to_text | trim }}</code></pre>
-    <ul class="notes">
-        {% for note in notes[:3] %}
-        <li><a href="{{ note.path }}">{{ note.title }}</a> <time datetime="{{ note.date }}">{{ note.date | date("j F Y") }}</time></li>
-        {% endfor %}
-    </ul>
-    <p><a class="red" href="/templates/">more examples, with their results</a></p>
-{% endcall %}
+$ coagulate build
+<b>Build failed:</b> templates/pages/index.html:20: "pirce" has no value; did you mean "price"? (for the page index.html)</code></pre>
+    <x-scene name="cell" class="square" />
+</x-band>
 
-{% call band("watch", "save, and it is there", "coagulate watch builds the site again after each change. a mistake shows an error, and the watch continues.") %}
-    {{ scene("drop", class="wide") }}
+<x-band id="watch" title="save, and it is there" text="coagulate watch builds the site again after each change. a mistake shows an error, and the watch continues.">
+    <x-scene name="drop" class="wide" />
     <pre><code>$ coagulate watch
 Built 2426 pages in 449 ms: 0 files written, 0 removed</code></pre>
-{% endcall %}
+</x-band>
 
-{% call band("small", "small on purpose", "less to learn, and less to break. we add a feature when a real site needs it.") %}
+<x-band id="small" title="small on purpose" text="less to learn, and less to break. we add a feature when a real site needs it.">
     <dl class="pairs">
-        <div><dt>it has</dt><dd>collections, drafts, future dates, data files, environments, clean URLs, watch</dd></div>
+        <div><dt>it has</dt><dd>components, collections, drafts, future dates, data files, environments, clean URLs, watch</dd></div>
         <div><dt>it has not</dt><dd>plugins, themes, a server, image processing, pagination, search</dd></div>
         <div><dt>it cannot</dt><dd>use the network. the program has no permission for it, and the compiler checks this</dd></div>
     </dl>
-    {{ scene("net", class="wide") }}
-{% endcall %}
-{% endblock %}
+    <x-scene name="net" class="wide" />
+</x-band>
+
+<x-band id="questions" title="questions" text="short answers, each one from a Markdown file.">
+    <div class="prose">
+        @for question in questions {
+        <h2>{{ question.title }}</h2>
+        {{ question.content }}
+        }
+    </div>
+</x-band>
+
+<x-band id="start" title="start" text="there is no ready program to download yet. you build it with Blood 0.0.22 and Clang 16 or newer.">
+    <pre class="command"><code>git clone {{ site.repository }}
+cd coagulate
+blood pkg fetch
+blood build coagulate.main -o coagulate.bin
+install -m 755 coagulate.bin ~/.local/bin/coagulate
+cd site && coagulate build</code></pre>
+    <p>that builds this page. then read <a href="{{ site.repository }}#readme">the README</a> and make your own.</p>
+    <p>do you work with an AI agent? give it the address of <a href="/llms.txt">llms.txt</a>. it has all that an agent needs to build a site.</p>
+</x-band>
+</x-layout>

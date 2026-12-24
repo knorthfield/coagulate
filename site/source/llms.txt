@@ -1,8 +1,8 @@
 # Coagulate: guide for AI agents
 
 Coagulate is a static site generator: one program, `coagulate`. It makes HTML from Markdown files and templates. The
-template language is Stigmata: the syntax of Jinja2, but stricter, and with other names for some filters. Do not write from
-your memory of Jinja2, Hugo or Jigsaw. This file is the reference.
+template language is Daywalker: components as in Laravel's Blade, and expressions as in the language Blood. It is new. Do not write
+from your memory of Blade, Jinja2, Vue or JSX. This file is the reference.
 
 ## Work in this order
 
@@ -29,7 +29,8 @@ There is no web server, no `init` and no `--help`. To look at a site: `python3 -
     source/_notes/first.md        an item of the collection `notes`: /notes/first/
     source/style.css              copied to /style.css, as are all other files and folders
     source/_headers               NOT copied, as all names that start with `_` or `.`, unless `publish` lists it
-    templates/layouts/base.html   a template; the names of the folders are free
+    templates/components/card.html  the component <x-card>
+    templates/note.html           a template for Markdown pages; the names of other folders are free
     templates/pages/index.html    /            every file in templates/pages/ is a page
     templates/pages/notes.html    /notes/
     templates/pages/404.html      /404.html
@@ -48,7 +49,7 @@ Put `build_*/` in `.gitignore`.
     base_url = "https://example.com"       # no "/" at the end; used for `page.url`
 
     [collections.notes]                    # the folder source/_notes/
-    layout = "layouts/note.html"           # optional: without it, the items get no page
+    layout = "note.html"                   # optional: without it, the items get no page
     path = "notes"                         # optional: the first part of the address; the name if absent
     sort = "-date"                         # optional: a name in the front matter; "-" is highest first
 
@@ -62,7 +63,7 @@ value are in the order of their file names.
 
     ---
     title: "First note"
-    layout: layouts/page.html
+    layout: page.html
     date: 2026-12-24
     draft: true
     ---
@@ -71,14 +72,14 @@ value are in the order of their file names.
 
 - The front matter is YAML between two `---` lines, at the first line of the file. All names in it are free, except those below.
 - `layout`: the template, relative to `templates/`. Do not give it for an item of a collection: the configuration does.
-- `draft: true`, or a `date` after today (UTC), keeps the file out of the build. `date` must be `YYYY-MM-DD`.
+- `draft` must be `true` or `false`. `draft: true`, or a `date` after today (UTC), keeps the file out of the build. `date` must be `YYYY-MM-DD`.
   Thus do not use `date` for the day of a future event: use another name, for example `starts`.
-- Template tags in Markdown are plain text: `{{ }}` does nothing there.
+- Template code in Markdown is plain text: `{{ }}`, `@if` and `<x-card>` do nothing there.
 - Tables work. HTML in Markdown is published as it is.
 
 ## What templates see
 
-Every template, include and macro sees:
+Every template and component sees:
 
 - `site`: the `[site]` values.
 - `data`: `data/<name>.json` is `data.<name>`.
@@ -90,71 +91,105 @@ Every template, include and macro sees:
 
 ## Templates
 
-    {% extends "layouts/base.html" %}          first in the file; the names are relative to templates/
-    {% block title %}..{% endblock %}          `super()` gives the content of the parent
-    {% include "components/nav.html" %}
-    {% from "components/ui.html" import card %}
-    {% import "components/ui.html" as ui %}    then ui.card(..)
-    {% macro card(title, tone="red") %}..{% endmacro %}
-    {{ card("A title") }}   {{ card("A title", tone="blue") }}
-    {% call card("A title") %}the body{% endcall %}       the macro prints it with {{ caller() }}
-    {% call(row) table(rows) %}{{ row.name }}{% endcall %}   the macro calls caller(row)
-    {% set x = 1 %}   {% set html %}..{% endset %}
-    {% set state = {"n": 0} %}   {% set state.n = state.n + 1 %}   the only way to change a value from inside a loop
-    {% if a %}..{% elif b %}..{% else %}..{% endif %}
-    {% for item in items if item.live %}..{% else %}no items{% endfor %}   {% break %}   {% continue %}
-    {% for key, value in dict | entries %}
-    {% raw %}..{% endraw %}   {# comment #}   {%- removes the white space on this side -%}
+    {{ page.title }}                       prints a value, with HTML escapes
+    {{ html.raw() }}                       no escapes: only for HTML that you trust. `page.content` and slots do not need it
+    {{-- a comment --}}
+    @if a && !b { .. } @else if c { .. } @else { .. }
+    @if page.image is .Some(image) { <img src="{{ image }}" alt=""> }        for a value that can be missing
+    @for item in items { .. } @else { no items }      @break   @continue
+    @for (name, value) in dict { .. }
+    @match page.kind { "a" | "b" => { .. } _ => { .. } }
+    @let x = 1                             ends at the end of the line
+    @let box { <b>HTML</b> }
+    @set x = x + 1                         changes a name from @let, also from inside a loop
+    <li @class { "item", "is-new": item.is_new }>
+    @push("scripts") { <script src="/a.js"></script> }     with @stack("scripts") in the layout
+    @once { .. }                           one time for each page
+    @raw { .. }                            the text as it is
+    @@if                                   the text "@if"
 
-- In a loop: `loop.index`, `loop.index0`, `loop.len`, `loop.first`, `loop.last`.
-- Operators: `+ - * / // %`, `~` (joins text), `== != < <= > >=`, `and or not`, `in`, `a if b else c`, `rows[0]`,
-  `rows[1:3]`, `0..5` (0 to 4), `1..=5` (1 to 5). `/` always gives a fraction: 4 / 2 is 2.0.
-- Tests: `is defined`, `is none`, `is bool`, `is number`, `is text`, `is list`, `is dict`, `"a.html" is template`; also `is not`.
-- A filter takes its arguments by position only: `text | replace("a", "b")`. A macro also takes them by name.
-- A filter comes before an operator: write `(price * 2) | round(2)`.
-- A macro sees its parameters, `site`, `data`, `page` and the collections, but no `set` values from outside.
-- All values are escaped. Use `safe` only for HTML that you trust. `page.content` is safe already.
+- There is no `@endif`, `@foreach`, `@include`, `@extends` or `@section`. Blocks have braces. Layouts are components.
+- In a loop: `loop.index` (from 0), `loop.number` (from 1), `loop.len`, `loop.is_first`, `loop.is_last`.
+- Braces in the text of a block must be in pairs (CSS and JavaScript have them in pairs). For a single one: `{{ "}" }}`.
+- `{{ }}` works in the attributes of HTML tags. A directive works there too: `<a @if x { hidden }>`.
+- CSS (`@media`), JSON-LD (`"@type"`), email addresses and Alpine attributes (`@click`) are text. No escape is necessary.
 
-### Filters: these are all
+### Components
 
-    text      capitalize title lower upper trim trim_start trim_end replace(a, b) replace_first(a, b) replace_last(a, b)
-              split(separator) starts_with(a) ends_with(a) truncate(characters, end) truncate_words(words, end)
-              word_count wrap(width) indent(width, first_line) pad_start(width) pad_end(width) center(width)
-    markup    escape safe strip_tags line_breaks link_urls attributes (dict to HTML attributes)
-    codes     to_json(indent) percent_encode percent_decode base64_encode base64_decode
-    lists     first last join(separator) reverse sort(member) sort_fold(member) unique(member) min(member) max(member)
-              sum(member) map(member) each(filter, arguments) where(member) where(member, value)
-              where(member, operator, value) where_not(..) group_by(member) batch(size, fill) columns(number, fill)
-    numbers   abs ceil floor round(decimals) fixed(decimals) file_size
-    all       default(value, also_if_false) len entries date(format) to_int to_float to_text
+`templates/components/button.html` is `<x-button>`, and `templates/components/nav/item.html` is `<x-nav.item>`.
 
-- `where` operators: "==", "!=", "<", "<=", ">", ">=", "in", "contains".
-- `min(member)` and `max(member)` give the whole item, not the number: `(rows | max("total")).total`. `sum(member)` gives the
-  number. The member is optional in the list filters, except in `map`, `where` and `group_by`.
-- `group_by` gives a list of dicts with `key` and `items`: `{% for group in notes | group_by("topic") %}{{ group.key }}`.
-  The groups are in the order of their first items.
-- `date` takes text such as "2026-12-24", and the letters of PHP, not `%Y`: `{{ page.date | date("j F Y") }}`.
-- `len` (not `length`), `strip_tags`, `to_json`, `where` (not `selectattr`), `0..n` (not `range`).
+    @props {
+        href: str
+        color: str = "gray"
+        icon: Option<str>
+        footer: Option<Html>
+    }
+    <a href="{{ href }}" {{ attributes.class("button ${color}") }}>{{ slot }}</a>
+    @if footer is .Some(html) { <footer>{{ html }}</footer> }
+
+    <x-button href="/a" color="red" target="_blank">Text <b>and HTML</b>
+        <x-slot:footer>More HTML</x-slot>
+    </x-button>
+
+- Types: `str i64 f64 bool Html Dict Value Vec<..> Option<..>`. `Option` can be absent. `=` gives a default.
+- `title="text {{ x }}"` is a text. `count={3}` and `items={notes.take(3)}` are values. `{title}` is `title={title}`. A name alone
+  is `true`. `{..dict}` gives all members of a dict. `count="3"` for an `i64` is a fault.
+- `{{ slot }}` is the content of the tag. Another slot is a property with the type `Html`, filled by `<x-slot:name> .. </x-slot>`.
+- An attribute that is not in `@props` goes to `attributes`. If the component does not print `{{ attributes }}`, it is a fault.
+  `attributes.class("a")` adds a class, `.default("type", "button")` a default, and `.without("id")` removes one.
+- A component sees its properties, `site`, `data`, `page` and the collections, but no `@let` name of the page that uses it.
+- Close each component: `<x-icon name="a" />` or `<x-card> .. </x-card>`.
+- `<x-dynamic component={name} />` takes the name from a value.
+
+### Expressions
+
+- `"text $name ${a.b}"` (double quotes only; `$$` is a dollar), `1`, `1.5`, `true`, `.None`, `[1, 2]`, `{ name: "Ann", age: 3 }`,
+  `rows[0]`, `dict["key"]`, `0..5` (0 to 4), `1..=5` (1 to 5).
+- `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ?? b`, `x is .None`, `x is "a" | "b"`, `if a { b } else { c }`,
+  `match x { "a" => 1, _ => 2 }`.
+- There is no `and`, `or`, `not`, `in`, `? :`, no filter `|`, and no function call such as `date(x)`.
+- `+` is only for numbers. Join text with `"${a}${b}"`, and lists with `a.concat(b)`.
+- 7 / 2 is 3. For a fraction, write `7 / 2.0` or `a.to_f64() / b`.
+- A condition must be `true` or `false`: `@if !notes.is_empty()`, not `@if notes`.
+
+### Methods: these are all
+
+    all       to_str() to_json(indent) raw()
+    lists     len() is_empty() contains(x) first() last() get(i) take(n) skip(n) reversed() sorted() unique() concat(list)
+              join(text) sum() min() max() chunks(size) columns(number)
+              filter { x => .. } map any all find sorted_by_key min_by_key max_by_key unique_by_key group_by
+    text      len() is_empty() contains(a) starts_with(a) ends_with(a) lower() upper() title() capitalize() trim() trim_start()
+              trim_end() replace(a, b) replace_first(a, b) replace_last(a, b) split(separator) take(n) skip(n)
+              truncate(characters, end) truncate_words(words, end) word_count() wrap(width) indent(width) pad_start(width)
+              pad_end(width) center(width) strip_tags() line_breaks() link_urls() percent_encode() percent_decode()
+              base64_encode() base64_decode() to_i64() to_f64()
+    dates     format("j F Y")
+    numbers   abs() floor() ceil() round() round(decimals) fixed(decimals) min(n) max(n) to_i64() to_f64() file_size()
+    dicts     len() contains(name) get(name) keys() values() entries() with(name, value) without(name) to_attributes()
+
+- A closure has braces and no parentheses: `notes.filter { note => note.topic == "news" }.take(3)`.
+- `min_by_key` and `max_by_key` give the whole item. `group_by` gives pairs, in the order of the first items:
+
+      @for (year, items) in notes.group_by { note => note.date.format("Y") } {
+          <h2>{{ year }}</h2>
+          @for note in items { <a href="{{ note.path }}">{{ note.title }}</a> }
+      }
+
+- `format` takes text such as "2026-12-24", and the letters of PHP, not `%Y`.
+- A method does not change its value: `sorted()` gives a new list.
 - There is no current time and no random value. The build cannot know which events are in the past: write that value in the
   content, or filter with JavaScript in the browser.
-- To group by year, compare with the item before:
-
-      {% set last = {"year": ""} %}
-      {% for note in notes %}
-          {% set year = note.date | date("Y") %}
-          {% if year != last.year %}<h2>{{ year }}</h2>{% set last.year = year %}{% endif %}
-          <a href="{{ note.path }}">{{ note.title }}</a>
-      {% endfor %}
 
 ### Missing values are faults
 
-To print a value that is missing, `none`, a list or a dict stops the build. This finds mistakes, so do not hide them. If a value
+To print a value that is missing or `.None`, a list or a dict stops the build. This finds mistakes, so do not hide them. If a value
 is optional, say so:
 
-    {{ page.subtitle | default("") }}
-    {% if page.image is defined %}<img src="{{ page.image }}" alt="">{% endif %}
+    {{ page.subtitle ?? "" }}
+    @if page.image is .Some(image) { <img src="{{ image }}" alt=""> }
+    @if page.is_new ?? false { new }
 
-`if page.image` is also correct for a missing value.
+`??` and `is` accept a member that is missing (`page.subtitle`), but not a name that does not exist (`subtitle`).
 
 ## A complete small site
 
@@ -165,53 +200,52 @@ coagulate.toml:
     base_url = "https://example.com"
 
     [collections.notes]
-    layout = "layouts/note.html"
+    layout = "note.html"
     sort = "-date"
 
-templates/layouts/base.html:
+templates/components/layout.html:
 
+    @props { title: str }
     <!doctype html>
     <html lang="en">
     <head>
         <meta charset="utf-8">
-        <title>{% block title %}{{ page.title | default(site.name) }}{% endblock %}</title>
+        <title>{{ title }}</title>
         <link rel="canonical" href="{{ page.url }}">
         <link rel="stylesheet" href="/style.css">
     </head>
-    <body>{% block content %}{% endblock %}</body>
+    <body>{{ slot }}</body>
     </html>
 
-templates/layouts/note.html:
+templates/note.html:
 
-    {% extends "layouts/base.html" %}
-    {% block content %}
-    <h1>{{ page.title }}</h1>
-    <time datetime="{{ page.date }}">{{ page.date | date("j F Y") }}</time>
-    {{ page.content }}
-    {% endblock %}
+    <x-layout title={page.title}>
+        <h1>{{ page.title }}</h1>
+        <time datetime="{{ page.date }}">{{ page.date.format("j F Y") }}</time>
+        {{ page.content }}
+    </x-layout>
 
 templates/pages/index.html:
 
-    {% extends "layouts/base.html" %}
-    {% block content %}
-    <h1>{{ site.name }}</h1>
-    <ul>
-        {% for note in notes %}
-        <li><a href="{{ note.path }}">{{ note.title }}</a></li>
-        {% else %}
-        <li>There are no notes.</li>
-        {% endfor %}
-    </ul>
-    {% endblock %}
+    <x-layout title={site.name}>
+        <h1>{{ site.name }}</h1>
+        <ul>
+            @for note in notes {
+                <li><a href="{{ note.path }}">{{ note.title }}</a></li>
+            } @else {
+                <li>There are no notes.</li>
+            }
+        </ul>
+    </x-layout>
 
 templates/pages/sitemap.xml:
 
     <?xml version="1.0" encoding="UTF-8"?>
     <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
         <url><loc>{{ site.base_url }}/</loc></url>
-        {% for note in notes %}
+        @for note in notes {
         <url><loc>{{ note.url }}</loc></url>
-        {% endfor %}
+        }
     </urlset>
 
 source/style.css:
@@ -243,4 +277,4 @@ It needs Blood 0.0.22 (https://github.com/anomalyco/blood) and Clang 16 or newer
     blood build coagulate.main -o coagulate.bin
     install -m 755 coagulate.bin ~/.local/bin/coagulate
 
-A large example that uses each feature: https://github.com/knorthfield/coagulate/tree/main/site
+An example with one page, the site of Coagulate: https://github.com/knorthfield/coagulate/tree/main/site

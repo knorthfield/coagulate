@@ -39,8 +39,8 @@ fn make_site() needs { std.sys.Fs } fails { std.sys.IoError } {
         ("source/_studies/old.md", "---\ntitle: Old\ndate: 1950-01-01\n---\n"),
         ("source/_studies/new.md", "---\ntitle: New\ndate: 1960-01-01\n---\n"),
         ("source/_quotes/one/ann.md", "---\nname: Ann\n---\nSaid *it*"),
-        ("templates/layouts/article.html", "<title>{{ page.title }}</title>{{ page.url }}|{{ page.content | default('') }}"),
-        ("templates/pages/index.html", "{% for a in articles %}{{ a.path }} {% endfor %}{% for s in studies %}{{ s.path }} {% endfor %}{{ quotes[0].slug }} {{ quotes[0].content | strip_tags }} {{ data.stats.count }} {{ site.name }}"),
+        ("templates/layouts/article.html", "<title>{{ page.title }}</title>{{ page.url }}|{{ page.content ?? \"\" }}"),
+        ("templates/pages/index.html", "@for a in articles {{{ a.path }}{{ \" \" }}}@for s in studies {{{ s.path }}{{ \" \" }}}{{ quotes[0].slug }} {{ quotes[0].content.strip_tags() }} {{ data.stats.count }} {{ site.name }}"),
         ("templates/pages/about.html", "{{ page.path }}"),
         ("templates/pages/404.html", "{{ page.path }}"),
         ("templates/pages/sitemap.xml", "{{ page.slug }}"),
@@ -64,7 +64,7 @@ test "a build makes the pages and copies the files" {
         assert summary.pages == 9
         assert list_files("build_local")? == ["404.html", "_headers", "about/index.html", "articles/a/index.html", "articles/b/index.html", "evidence/new/index.html", "evidence/old/index.html", "images/a.svg", "index.html", "leadership/index.html", "robots.txt", "sitemap.xml"]
         assert read_file("build_local/index.html")? == "/articles/a/ /articles/b/ /evidence/new/ /evidence/old/ ann Said it 12 Tom &amp; Co"
-        assert read_file("build_local/articles/b/index.html")? == "<title>B: &#34;b&#34;</title>/articles/b/|<h1 id=\"hello\">Hello</h1>\n<p>World&#39;s</p>\n"
+        assert read_file("build_local/articles/b/index.html")? == "<title>B: &#34;b&#34;</title>/articles/b/|<h1 id=\"hello\">Hello</h1>\n<p>World&#39;s</p>"
         assert read_file("build_local/about/index.html")? == "/about/"
         assert read_file("build_local/404.html")? == "/404.html"
         assert read_file("build_local/sitemap.xml")? == "sitemap"
@@ -99,10 +99,18 @@ test "a fault names the file and the line, and leaves the output as it was" {
         make_site()?
         let _ = build("")?
         assert fault_with("source/_articles/a.md", "---\ntitle: A\ndate: 1 May\n---\n")? == "source/_articles/a.md: \"date\" must be a date such as 2026-12-24"
+        assert fault_with("source/_articles/a.md", "---\ntitle: A\ndraft: \"yes\"\n---\n")? == "source/_articles/a.md: \"draft\" must be true or false"
         assert fault_with("source/_articles/a.md", "---\ntitle: A\n")? == "source/_articles/a.md:1: the front matter has no end"
         assert fault_with("source/_articles/a.md", "---\ntitle: \"A\nb: c\n---\n")?.starts_with("source/_articles/a.md:")
         assert fault_with("source/_articles/a.md", "---\nname: A\n---\n")? == "templates/layouts/article.html:1: \"title\" has no value (for the page articles/a/index.html)"
         assert read_file("build_local/articles/a/index.html")?.starts_with("<title>A</title>")
+    }
+}
+
+test "a wrong component is a fault, also in a part that no page shows" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.tasks.PoolTasks } {
+        make_site()?
+        assert fault_with("templates/pages/about.html", "@if false {\n<x-card />\n}")? == "templates/pages/about.html:2: <x-card> does not exist: there is no components/card.html"
     }
 }
 
@@ -118,7 +126,7 @@ test "a collection sorts numbers as numbers" {
         std.sys.Fs.make_dir_all("source/_steps")?
         std.sys.Fs.make_dir_all("templates/pages")?
         for step in [("a", "9"), ("b", "2.5"), ("c", "10"), ("d", "2")] { std.sys.write_text("source/_steps/${step.0}.md", "---\norder: ${step.1}\n---\n")? }
-        std.sys.write_text("templates/pages/index.html", "{% for step in steps %}{{ step.slug }}{% endfor %}")?
+        std.sys.write_text("templates/pages/index.html", "@for step in steps { {{ step.slug }} }")?
         std.sys.write_text("coagulate.toml", "[collections.steps]\nsort = \"order\"\n")?
         let _ = build("")?
         assert read_file("build_local/index.html")? == "dbac"

@@ -1,0 +1,7 @@
+@props { title: str, code: Html }
+{{-- `code` is shown as text, and the content is its live result. --}}
+<div class="example">
+    <h3>{{ title }}</h3>
+    <pre><code>{{ code.to_str() }}</code></pre>
+    <div class="result">{{ slot }}</div>
+</div>

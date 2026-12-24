@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-{%- for path in ["/", "/docs/", "/templates/", "/notes/"] %}
-    <url><loc>{{ site.base_url }}{{ path }}</loc></url>
-{%- endfor %}
-{%- for item in docs + notes %}
-    <url><loc>{{ item.url }}</loc>{% if item.date is defined %}<lastmod>{{ item.date }}</lastmod>{% endif %}</url>
-{%- endfor %}
-</urlset>

@@ -74,8 +74,8 @@ TOOLS = {
         "language": "Blood", "posts": "source/_posts", "output": "build_local", "command": ["coagulate", "build"],
         "files": {
             "coagulate.toml": '[site]\nbase_url = "https://example.com"\n\n[collections.posts]\nlayout = "post.html"\nsort = "-date"\n',
-            "templates/post.html": page("{{ page.title }}", ARTICLE("{{ page.title }}", '{{ page.date | date("j F Y") }}', "{{ page.content }}")),
-            "templates/pages/index.html": page("Home", "<ul>{% for post in posts %}" + row("{{ post.slug }}", "{{ post.title }}", '{{ post.date | date("j F Y") }}') + "{% endfor %}</ul>"),
+            "templates/post.html": page("{{ page.title }}", ARTICLE("{{ page.title }}", '{{ page.date.format("j F Y") }}', "{{ page.content }}")),
+            "templates/pages/index.html": page("Home", "<ul>@for post in posts {" + row("{{ post.slug }}", "{{ post.title }}", '{{ post.date.format("j F Y") }}') + "}</ul>"),
         },
     },
     "Hugo": {

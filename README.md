@@ -3,7 +3,8 @@
 A small static site generator, written in [Blood](https://blood-lang.org). It makes a site from Markdown
 files and templates. We made it for quarterdeck.co.uk: about 2,400 pages in less than one second.
 
-The templates use [Stigmata](https://github.com/knorthfield/stigmata), our template language, with the syntax of Jinja2.
+The templates use [Daywalker](https://github.com/knorthfield/daywalker), our template language: components as in Laravel's Blade,
+expressions as in Blood.
 
 > **Early software.** We made this for our own website, and it has only what that site needs. Blood is
 > pre-alpha, and this tool can change without notice. It publishes the HTML in your Markdown files as it is:
@@ -23,14 +24,29 @@ coagulate watch                    # builds again after each change
 | `source/about.md` | `/about/`, with the template that `layout` in its front matter names. No `layout`: no page |
 | `source/_<name>/*.md` | The collection `<name>`: a page for each item if the collection has a `layout` |
 | `source/` other files | Copied. Names that start with `_` or `.` are not, unless `publish` lists them |
+| `templates/components/card.html` | The component `<x-card>` |
 | `templates/pages/about.html` | `/about/`. `404.html` and names such as `sitemap.xml` stay as they are |
 | `data/stats.json` | `data.stats` in the templates |
 
 - An item with `draft: true`, or with a `date` after today (UTC), stays out of the build.
-- All templates and macros see `site`, `data`, `page` and each collection by its name.
+- All templates and components see `site`, `data`, `page` and each collection by its name.
 - `page` has the front matter, and `url`, `path`, `slug` and `content` (Markdown pages only).
+- A wrong or missing property of a component is an error, also in a part that no page shows.
 - An error stops the build before any output changes. It names the file and the line.
 - A build removes the files in the output folder that it did not make.
+
+A configuration with a collection, `coagulate.toml`:
+
+```toml
+[site]
+name = "My site"
+base_url = "https://example.com"
+
+[collections.notes]          # the folder source/_notes/
+layout = "note.html"         # templates/note.html. Without it, the items get no pages
+path = "notes"               # /notes/<file name>/
+sort = "-date"               # a name in the front matter; "-" puts the highest value first
+```
 
 AI agents: read [`site/source/llms.txt`](site/source/llms.txt). It has all that you need to build a site.
 
@@ -45,7 +61,7 @@ blood build coagulate.main -o coagulate.bin
 install -m 755 coagulate.bin ~/.local/bin/coagulate
 ```
 
-`site/` is the website of Coagulate. It is also an example and a test: it uses each feature. After a change to the
+`site/` is the website of Coagulate. It has one page, and is also an example. After a change to the
 program, build it (`cd site && coagulate build`). `node make-images.mjs` makes its still images again.
 
 `benchmark/benchmark.py` compares Coagulate with Hugo, Zola, Cobalt, Eleventy and Jekyll. It uses the tools that are in `PATH`.

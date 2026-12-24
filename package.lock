@@ -9,6 +9,14 @@ Lock {
       path: "pkg/ansi"
     }
     LockedDep {
+      name: "daywalker"
+      url: "https://github.com/knorthfield/daywalker.git"
+      version: "0.4.1"
+      ref: "refs/tags/v0.4.1"
+      commit: "815b686f1e497faaaae08aac4527afa3f822f653"
+      hash: "blake3:5c5f5202f678f392d04a4b00c77a56dc8f03a847e584f5927c67c98563e439fe"
+    }
+    LockedDep {
       name: "md"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
@@ -17,14 +25,6 @@ Lock {
       hash: "blake3:6ef07239abec8ef0f61b3758f3237dd961d7af187ddbb21c6513c8d036ef195d"
       path: "pkg/md"
       deps: ["ansi"]
-    }
-    LockedDep {
-      name: "stigmata"
-      url: "https://github.com/knorthfield/stigmata.git"
-      version: "0.3.0"
-      ref: "refs/tags/v0.3.0"
-      commit: "296daa1d6ee50c7b5a11ad2d41475311d51fe7cb"
-      hash: "blake3:316469332a620f1b598d455b2231fc9a6867c8452f54e35bc92085dce8dc7676"
     }
     LockedDep {
       name: "toml"

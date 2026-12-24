@@ -39,9 +39,8 @@ img { display: block; max-width: 100%; height: auto; }
 .top { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 32px; padding: 22px 0; }
 .mark { font: 26px/1.2 Anton, Impact, sans-serif; letter-spacing: .02em; color: var(--red); text-decoration: none; filter: url(#ink-1); }
 .top nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
-.top nav a, .top button, .list a { color: var(--ink-2); text-decoration: none; padding: 4px 0; }
-.top nav a:hover, .top button:hover, .list a:hover { color: #fff; }
-.top nav [aria-current], .list [aria-current] { color: #fff; text-decoration: underline; text-decoration-color: var(--red); }
+.top nav a, .top button { color: var(--ink-2); text-decoration: none; padding: 4px 0; }
+.top nav a:hover, .top button:hover { color: #fff; }
 .top button { min-width: 5ch; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 
 .hero { position: relative; padding: clamp(56px, 9vw, 130px) 0 calc(2 * var(--band)); }
@@ -69,9 +68,9 @@ img { display: block; max-width: 100%; height: auto; }
 .band { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 2em clamp(32px, 4vw, 60px); padding: var(--band) 0; scroll-margin-top: 20px; }
 .rail p, .small { color: var(--ink-2); }
 .rail h2 { margin-bottom: 1em; }
-.list { display: flex; flex-direction: column; align-items: flex-start; }
 .body > :last-child, .prose > :last-child { margin-bottom: 0; }
 
+.type { display: inline-block; margin-right: .5ch; padding: 0 .8ch; border: 1px solid currentColor; border-radius: 2px; }
 .pairs { margin: 0 0 1.6em; }
 .drips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.6em 0; margin: 0 0 1.6em; }
 .drips dt { color: var(--ink-2); }
@@ -86,10 +85,6 @@ img { display: block; max-width: 100%; height: auto; }
 .pairs > div { display: grid; grid-template-columns: 16ch minmax(0, 1fr); gap: 0 2ch; margin-bottom: .8em; }
 .pairs dd { margin: 0; color: var(--ink-2); }
 
-.notes { margin: 0 0 1.6em; padding: 0; list-style: none; }
-.notes li { margin-bottom: .8em; }
-.notes time, .notes span { color: var(--ink-3); }
-.notes time { margin-left: 1ch; }
 
 .example { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .4em 32px; padding-bottom: 2em; }
 .example h3 { grid-column: 1 / -1; color: var(--ink-2); font-weight: 400; font-style: italic; }
@@ -112,7 +107,6 @@ img { display: block; max-width: 100%; height: auto; }
 .prose hr { margin: 2.4em 0; border: 0; border-top: 2px solid var(--red); filter: url(#ink-2); }
 .prose img { margin-bottom: 1.6em; image-rendering: pixelated; }
 .prose kbd { padding: 0 .6ch; border: 1px solid #555; border-radius: 3px; font: inherit; }
-.next { margin-top: 3em; color: var(--ink-3); }
 
 .foot { padding: var(--band) 0 48px; color: var(--ink-3); }
 .foot p { margin: 0 0 .3em; }
@@ -121,7 +115,6 @@ img { display: block; max-width: 100%; height: auto; }
 @media (width <= 820px) {
     .band, .example { grid-template-columns: minmax(0, 1fr); }
     .pairs > div { grid-template-columns: minmax(0, 1fr); }
-    .rail.list { flex-flow: row wrap; gap: 0 20px; }
     .rail h2 { margin-bottom: .4em; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

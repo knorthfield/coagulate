@@ -5,30 +5,31 @@ pub struct Summary { pub pages: u64, pub written: u64, pub removed: u64 }
 
 priv struct Rendered { output: str, text: str, fault: str }
 
-priv fn render_page(templates: stigmata.Templates, globals: stigmata.Value, page: Page) -> Rendered {
+priv fn render_page(templates: daywalker.Templates, globals: daywalker.Value, page: Page) -> Rendered {
     let data = page.data.clone()
-    if !page.markdown.is_empty() { data.set("content", .Safe(to_html(page.markdown))) }
+    if !page.markdown.is_empty() { data.set("content", .Html(to_html(page.markdown))) }
     try {
         Rendered { output: page.output.clone(), text: templates.render(page.template, globals, move data)?, fault: "" }
     } catch { e => Rendered { output: page.output.clone(), text: "", fault: "templates/${e.to_text()} (for the page ${page.output})" } }
 }
 
-priv fn load_templates(names: Vec<str>) -> stigmata.Templates needs { std.sys.Fs } fails { Fault } {
-    let templates = stigmata.Templates.new()
+priv fn load_templates(names: Vec<str>) -> daywalker.Templates needs { std.sys.Fs } fails { Fault } {
+    let templates = daywalker.Templates.new()
     for name in names {
         let source = read_file("templates/$name")?
-        templates.add(stigmata.parse(name, source) catch { e => fail Fault { message: "templates/${e.to_text()}" } })
+        templates.add(daywalker.parse(name, source) catch { e => fail Fault { message: "templates/${e.to_text()}" } })
     }
+    templates.check() catch { e => fail Fault { message: "templates/${e.to_text()}" } }
     templates
 }
 
 /// The dict that all templates see: `site`, `data` (each `data/<name>.json`) and the collections.
-priv fn load_globals(config: Config, collections: stigmata.Value) -> stigmata.Value needs { std.sys.Fs } fails { Fault } {
-    let data = stigmata.Value.empty_dict()
+priv fn load_globals(config: Config, collections: daywalker.Value) -> daywalker.Value needs { std.sys.Fs } fails { Fault } {
+    let data = daywalker.Value.empty_dict()
     for file in list_files("data")? {
         if !file.ends_with(".json") { continue }
         let json = std.json.Value.parse(read_file("data/$file")?) catch { _ => fail Fault { message: "data/$file: the file is not correct JSON" } }
-        data.set(slug_of(file), stigmata.Value.from_json(json))
+        data.set(slug_of(file), daywalker.Value.from_json(json))
     }
     let globals = collections.clone()
     globals.set("site", config.site.clone())

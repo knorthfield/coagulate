@@ -1,0 +1,9 @@
+@props { id: str, title: str, text: str }
+{{-- A part of the page: the title and the text on the left, the evidence on the right. --}}
+<section class="band" id="{{ id }}">
+    <div class="rail">
+        <h2>{{ title }}</h2>
+        <p>{{ text }}</p>
+    </div>
+    <div class="body">{{ slot }}</div>
+</section>
