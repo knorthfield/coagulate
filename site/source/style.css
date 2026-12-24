@@ -67,7 +67,7 @@ img { display: block; max-width: 100%; height: auto; }
 
 .band { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 2em clamp(32px, 4vw, 60px); padding: var(--band) 0; scroll-margin-top: 20px; }
 .rail p, .small { color: var(--ink-2); }
-.band > h2 { grid-column: 1 / -1; color: var(--red); font: 400 clamp(52px, 9vw, 112px)/1 Anton, Impact, sans-serif; text-transform: uppercase; filter: url(#ink-1); }
+.band > h2 { grid-column: 1 / -1; color: var(--red); font: 400 clamp(40px, 6.75vw, 84px)/1 Anton, Impact, sans-serif; text-transform: uppercase; filter: url(#ink-1); }
 .rail strong { color: var(--ink); }
 .body > :last-child, .prose > :last-child { margin-bottom: 0; }
 
