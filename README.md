@@ -37,6 +37,7 @@ coagulate watch                    # builds again after each change
 Blood 0.0.22 and Clang 16 or newer must be installed. `workspace.blood` pins the compiler version.
 
 ```sh
+blood pkg fetch
 blood check && blood lint && blood test
 blood build coagulate.main -o coagulate.bin
 install -m 755 coagulate.bin ~/.local/bin/coagulate
