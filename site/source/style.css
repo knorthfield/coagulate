@@ -67,7 +67,8 @@ img { display: block; max-width: 100%; height: auto; }
 
 .band { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 2em clamp(32px, 4vw, 60px); padding: var(--band) 0; scroll-margin-top: 20px; }
 .rail p, .small { color: var(--ink-2); }
-.rail h2 { margin-bottom: 1em; }
+.band > h2 { grid-column: 1 / -1; color: var(--red); font: 400 clamp(52px, 9vw, 112px)/1 Anton, Impact, sans-serif; text-transform: uppercase; filter: url(#ink-1); }
+.rail strong { color: var(--ink); }
 .body > :last-child, .prose > :last-child { margin-bottom: 0; }
 
 .type { display: inline-block; margin-right: .5ch; padding: 0 .8ch; border: 1px solid currentColor; border-radius: 2px; }
@@ -94,7 +95,8 @@ img { display: block; max-width: 100%; height: auto; }
 .prose { max-width: 76ch; min-width: 0; }
 .prose h1 { margin-bottom: 1em; font: 400 clamp(38px, 6vw, 64px)/1.08 Anton, Impact, sans-serif; color: var(--red); filter: url(#ink-1); text-transform: uppercase; }
 .prose h2 { margin: 2.4em 0 .8em; }
-.prose h3 { margin: 2em 0 .8em; color: var(--ink-2); }
+.prose h3 { margin: 2em 0 .8em; }
+.prose > h3:first-child { margin-top: 0; }
 .prose pre { padding-left: 2ch; border-left: 2px solid #333; }
 .prose :not(pre) > code { color: #d1bc8c; }
 .prose blockquote { margin: 0 0 1.6em; padding-left: 2ch; border-left: 2px solid var(--red); font-style: italic; }
@@ -115,6 +117,5 @@ img { display: block; max-width: 100%; height: auto; }
 @media (width <= 820px) {
     .band, .example { grid-template-columns: minmax(0, 1fr); }
     .pairs > div { grid-template-columns: minmax(0, 1fr); }
-    .rail h2 { margin-bottom: .4em; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

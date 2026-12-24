@@ -1,6 +1,6 @@
 ---
-title: "What if a value can be missing?"
+title: "How do I handle a value that is optional?"
 order: 3
 ---
 
-Say so in the template: `{{ page.price ?? "ask us" }}`. Without the `??`, the build stops, and tells you the file and the line.
+Keep some in the bank. Give it a fallback in the template: `{{ page.price ?? "ask us" }}`. If there is no fallback and the value is missing, the build stops cold.

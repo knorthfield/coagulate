@@ -3,11 +3,11 @@ publish = ["_headers"]
 
 [site]
 name = "Coagulate"
-description = "A small, fast static site generator, written in Blood. One program, Markdown files, strict templates."
+description = "Coagulate is a static site generator written in Blood. It turns Markdown files and templates into HTML."
 base_url = "https://coagulate.exe.xyz"
 repository = "https://github.com/knorthfield/coagulate"
 template_repository = "https://github.com/knorthfield/daywalker"
-navigation = ["speed", "files", "templates", "questions", "start"]
+navigation = ["speed", "files", "templates", "questions", "install"]
 
 # No `layout`: the items get no pages of their own. The home page shows them.
 [collections.questions]

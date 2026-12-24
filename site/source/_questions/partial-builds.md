@@ -1,7 +1,8 @@
 ---
-title: "Does it do partial builds?"
+title: "Does it only rebuild the pages that changed?"
 order: 2
 ---
 
-No. A partial build must know which pages use each template, each list and each value. If the generator misses one of them, you get an
-old page and no error. Coagulate renders all pages, and writes only the files that changed.
+No. It renders every page, then writes the files that are different. To render less, it would have to keep track of which pages use
+which templates, lists and values, and if it missed one you'd have an
+undead page walking around your site.

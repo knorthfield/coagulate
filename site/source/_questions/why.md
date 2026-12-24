@@ -1,8 +1,8 @@
 ---
-title: "Why did you make your own generator?"
+title: "Why write another static site generator?"
 order: 1
 ---
 
-Our company website has more than 2,400 pages, and most of them are Markdown articles. The generator that we had, Jigsaw, is good,
-and it took about 12 seconds for each build. That is long when you change one word. Coagulate builds the same site in less than one
-second.
+Our company website has more than 2,400 pages, and most of them are articles in Markdown. We built it with Jigsaw, which did the job
+well, but each build drained about 12 seconds out of us. That's a long wait when you've changed one word. Coagulate builds the same site in less
+than a second.
