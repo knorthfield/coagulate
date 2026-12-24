@@ -110,9 +110,10 @@ function net(t) {
     };
 }
 
-// A drop runs down for `seconds`, and stops. The speed is the same for each drip: a trail over the full height takes `longest`.
-function drip(t, { seconds, longest, seed }) {
-    const top = -0.93, head = top + 0.05 + (Math.min(t, seconds) / longest) * 1.75;
+// A drop in a race that takes `seconds`. At the end it has made `share` of the way, and the winner (1) makes a pool.
+function drip(t, { share, seconds, seed }) {
+    const top = -0.93, head = top + 0.05 + Math.min(t / seconds, 1) * share * 1.8;
+    const pool = share === 1 ? 0.3 * smooth(seconds, seconds + 0.7, t) : 0;
     const bead = top + ((t * 0.3 + seed * 0.37) % 1) * (head - top);
     return (x, y) => {
         if (y > head + 0.075) return 0;
@@ -120,6 +121,7 @@ function drip(t, { seconds, longest, seed }) {
         let size = 0.15 * Math.exp((top - y) * 16);
         if (y > head) size += Math.sqrt(Math.max(0, 0.075 ** 2 - (y - head) ** 2));
         else size += 0.032 + 0.008 * Math.sin(y * 19 + seed) + 0.049 * Math.exp((y - head) * 11) + 0.02 * Math.exp(-(((y - bead) / 0.035) ** 2));
+        size += pool * Math.exp((y - 1) * 22);
         if (y < top) return 1;
         const side = (x - path) / size;
         return Math.abs(side) > 1 ? 0 : 1 - 0.72 * smooth(-0.1, 1, side);

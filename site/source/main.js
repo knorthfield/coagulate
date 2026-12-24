@@ -18,7 +18,7 @@ function start(element, index) {
     if (element.dataset.drip) {
         picture.scene = "drip";
         picture.ink = BLOOD;
-        picture.options = { seconds: Number(element.dataset.drip), longest: Number(element.dataset.longest), seed: index + 1 };
+        picture.options = { share: Number(element.dataset.drip), seconds: Number(element.dataset.seconds), seed: index + 1 };
     }
     new ResizeObserver(([entry]) => {
         const width = Math.max(1, Math.min(480, Math.round(entry.contentRect.width / POINT)));
@@ -46,8 +46,8 @@ function start(element, index) {
 let time = 2;
 function draw({ scene, ink, options, started, canvas, context, image, pixels }) {
     if (!image) return;
-    // While the motion is paused, a drip shows its result.
-    const dripTime = paused ? options?.longest : time - (started ?? time);
+    // While the motion is paused, a drip shows the end of the race.
+    const dripTime = paused ? options?.seconds + 1 : time - (started ?? time);
     dither(scene, options ? dripTime : time, canvas.width, canvas.height, pixels, options);
     for (let i = 0; i < pixels.length; i++) image.data.set([...ink, pixels[i] * 255], i * 4);
     context.putImageData(image, 0, 0);

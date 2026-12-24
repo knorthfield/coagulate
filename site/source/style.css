@@ -78,10 +78,10 @@ img { display: block; max-width: 100%; height: auto; }
 .drips dt em { display: block; color: var(--ink-3); }
 .drips .own dt, .drips .own strong { color: var(--red-light); }
 .drips dd { margin: 0; }
-.drip { position: relative; height: clamp(240px, 34vw, 400px); margin-top: .8em !important; border-top: 8px solid var(--red); }
+.drip { position: relative; height: clamp(240px, 34vw, 400px); margin-top: .8em !important; border-top: 8px solid var(--red); border-bottom: 2px dashed var(--ink-3); }
 .drip span { display: block; width: 12px; min-height: 14px; margin-left: 20%; border-radius: 0 0 9px 9px; background: var(--red); }
 .drip canvas { position: absolute; inset: -8px 0 0; width: 100%; height: calc(100% + 8px); image-rendering: pixelated; }
-.drip:has(canvas) { border-color: transparent; }
+.drip:has(canvas) { border-top-color: transparent; }
 .drip:has(canvas) span { visibility: hidden; }
 .pairs > div { display: grid; grid-template-columns: 16ch minmax(0, 1fr); gap: 0 2ch; margin-bottom: .8em; }
 .pairs dd { margin: 0; color: var(--ink-2); }
