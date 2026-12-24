@@ -1,0 +1,89 @@
+namespace benchmark
+
+/// A static site generator, and the files of the test site for it. `command[0]` is the program.
+priv struct Tool { name: str, language: str, posts: str, output: str, command: Vec<str>, files: Vec<(str, str)> }
+
+/// The layout, the same for each tool.
+priv fn page(title: str, body: str) -> str {
+    r#"<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>TITLE | Benchmark</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><a href="/">Benchmark</a><nav><a href="/">Home</a><a href="/posts/post-0/">First</a></nav></header>
+<main>
+BODY
+</main>
+<footer>A test site</footer>
+</body>
+</html>
+"#.replace("TITLE", title).replace("BODY", body)
+}
+
+/// The layout of an article. The parameters are expressions in the template language of the tool.
+priv fn article_page(title: str, day: str, content: str) -> str {
+    page(title, "<article><h1>$title</h1><time>$day</time>\n$content\n</article>")
+}
+
+/// The home page: a list with one link for each article, in a loop of the template language.
+priv fn home_page(start: str, url: str, title: str, day: str, end: str) -> str {
+    page("Home", "<ul>$start<li><a href=\"$url\">$title</a> <time>$day</time></li>$end</ul>")
+}
+
+priv fn all_tools() -> Vec<Tool> {
+    let liquid_date = r#"{{ page.date | date: "%-d %B %Y" }}"#
+    let liquid_post_date = r#"{{ post.date | date: "%-d %B %Y" }}"#
+    [
+        Tool {
+            name: "Coagulate", language: "Blood", posts: "source/_posts", output: "build_local", command: ["coagulate", "build"],
+            files: [
+                ("coagulate.toml", "[site]\nbase_url = \"https://example.com\"\n\n[collections.posts]\nlayout = \"post.html\"\nsort = \"-date\"\n"),
+                ("templates/post.html", article_page("{{ page.title }}", r#"{{ page.date.format("j F Y") }}"#, "{{ page.content }}")),
+                ("templates/pages/index.html", home_page("@for post in posts {", "/posts/{{ post.slug }}/", "{{ post.title }}", r#"{{ post.date.format("j F Y") }}"#, "}")),
+            ],
+        },
+        Tool {
+            name: "Hugo", language: "Go", posts: "content/posts", output: "public", command: ["hugo", "--quiet"],
+            files: [
+                ("hugo.toml", "baseURL = \"https://example.com\"\ntitle = \"Benchmark\"\ndisableKinds = [\"taxonomy\", \"term\", \"section\", \"rss\", \"sitemap\"]\n"),
+                ("layouts/single.html", article_page("{{ .Title }}", r#"{{ .Date.Format "2 January 2006" }}"#, "{{ .Content }}")),
+                ("layouts/home.html", home_page(r#"{{ range (where .Site.RegularPages "Section" "posts").ByDate.Reverse }}"#, "{{ .RelPermalink }}", "{{ .Title }}", r#"{{ .Date.Format "2 January 2006" }}"#, "{{ end }}")),
+            ],
+        },
+        Tool {
+            name: "Zola", language: "Rust", posts: "content/posts", output: "public", command: ["zola", "build"],
+            files: [
+                ("config.toml", "base_url = \"https://example.com\"\ngenerate_sitemap = false\ngenerate_robots_txt = false\n"),
+                ("content/_index.md", "+++\n+++\n"),
+                ("content/posts/_index.md", "+++\nsort_by = \"date\"\nrender = false\n+++\n"),
+                ("templates/page.html", article_page("{{ page.title }}", r#"{{ page.date | date(format="%-d %B %Y") }}"#, "{{ page.content | safe }}")),
+                ("templates/index.html", home_page(r#"{% set posts = get_section(path="posts/_index.md") %}{% for post in posts.pages %}"#, "{{ post.path | safe }}", "{{ post.title }}", r#"{{ post.date | date(format="%-d %B %Y") }}"#, "{% endfor %}")),
+            ],
+        },
+        Tool {
+            name: "Cobalt", language: "Rust", posts: "posts", output: "_site", command: ["cobalt", "build"],
+            files: [
+                ("_cobalt.yml", "site:\n  title: Benchmark\n  base_url: https://example.com\nposts:\n  dir: posts\n  default:\n    layout: post.liquid\n    permalink: \"/posts/{{slug}}/\"\n"),
+                ("_layouts/post.liquid", article_page("{{ page.title | escape }}", liquid_date.replace("page.date", "page.published_date"), "{{ page.content }}")),
+                ("index.liquid", "---\npermalink: /\n---\n${home_page("{% for post in collections.posts.pages %}", "/{{ post.permalink }}", "{{ post.title | escape }}", liquid_post_date.replace("post.date", "post.published_date"), "{% endfor %}")}"),
+            ],
+        },
+        Tool {
+            name: "Eleventy", language: "JavaScript", posts: "posts", output: "_site", command: ["eleventy", "--quiet"],
+            files: [
+                ("eleventy.config.js", "export default (config) => {\n    config.addCollection(\"latest\", (api) => api.getFilteredByGlob(\"posts/*.md\").reverse());\n    return {markdownTemplateEngine: false};\n};\n"),
+                ("package.json", "{\"type\": \"module\"}\n"),
+                ("posts/posts.json", "{\"layout\": \"post.liquid\"}\n"),
+                ("_includes/post.liquid", article_page("{{ title | escape }}", liquid_date, "{{ content }}")),
+                ("index.liquid", home_page("{% for post in collections.latest %}", "{{ post.url }}", "{{ post.data.title | escape }}", liquid_post_date, "{% endfor %}")),
+            ],
+        },
+        Tool {
+            name: "Jekyll", language: "Ruby", posts: "_posts", output: "_site", command: ["jekyll", "build", "--quiet", "--disable-disk-cache"],
+            files: [
+                ("_config.yml", "title: Benchmark\npermalink: \"/posts/:title/\"\ndefaults:\n  - scope: {path: \"\", type: posts}\n    values: {layout: post}\n"),
+                ("_layouts/post.html", article_page("{{ page.title | escape }}", liquid_date, "{{ content }}")),
+                ("index.html", "---\n---\n${home_page("{% for post in site.posts %}", "{{ post.url }}", "{{ post.title | escape }}", liquid_post_date, "{% endfor %}")}"),
+            ],
+        },
+    ]
+}

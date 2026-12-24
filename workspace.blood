@@ -1,5 +1,5 @@
 Workspace {
-    members: ["coagulate"]
+    members: ["coagulate", "benchmark"]
     toolchain: "0.0.22"
     grants: [Grant { via: ["watch", "walk"], caps: [.Env, .Fs], allow_ffi: true }]
 }

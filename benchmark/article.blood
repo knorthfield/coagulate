@@ -1,0 +1,50 @@
+namespace benchmark
+
+priv const WORDS: str = "blood clot vessel platelet plasma factor thread net cell wall wound heal flow pressure heart valve red white count sample type donor match iron oxygen carry stop start slow quick thick thin layer skin scar seal bond chain"
+
+priv struct Article { title: str, day: std.time.Date, body: str }
+
+priv fn some_words(mut random: std.rand.Rng, words: Vec<str>, count: u64) -> str {
+    let picked = [words[random.below(words.len())].clone() for _ in 0..count]
+    std.text.join(picked, " ")
+}
+
+/// Some words with a capital letter at the start.
+priv fn heading(mut random: std.rand.Rng, words: Vec<str>, count: u64) -> str {
+    let text = some_words(mut random, words, count)
+    let first = std.text.ascii_upper(text.byte(0))
+    let result = std.bytes.Bytes.new()
+    result.push_byte(first)
+    result.push_str(text[1..text.len()])
+    result.to_str() ?? text
+}
+
+priv fn sentence(mut random: std.rand.Rng, words: Vec<str>) -> str { "${heading(mut random, words, 12)}." }
+
+priv fn paragraph(mut random: std.rand.Rng, words: Vec<str>) -> str {
+    let start = sentence(mut random, words)
+    let bold = some_words(mut random, words, 1)
+    let italic = some_words(mut random, words, 1)
+    let middle = sentence(mut random, words)
+    let link = some_words(mut random, words, 1)
+    "$start **$bold** and *$italic*. $middle [$link](/posts/post-0/) ${sentence(mut random, words)}"
+}
+
+/// An article of about 500 words: headings, lists, a table, a quote, links and code. The same index gives the same article.
+priv fn make_article(index: u64) -> Article fails { std.Malformed } {
+    let random = std.rand.seeded(index)
+    let words = WORDS.split(" ")
+    let parts: Vec<str> = []
+    for _ in 0..4 {
+        parts.push("## ${heading(mut random, words, 3)}")
+        parts.push(paragraph(mut random, words))
+        parts.push(paragraph(mut random, words))
+        let items = ["- ${sentence(mut random, words)}" for _ in 0..3]
+        parts.push(std.text.join(items, "\n"))
+    }
+    parts.push("| Name | Value |\n|---|---|\n| a | 1 |\n| b | 2 |")
+    parts.push("> ${sentence(mut random, words)}")
+    parts.push("```\nlet x = 1 < 2\n```\n")
+    let newest = std.time.date(2026, 1, 1)?
+    Article { title: heading(mut random, words, 5), day: std.time.add_days(newest, -index.to_i64()), body: std.text.join(parts, "\n\n") }
+}

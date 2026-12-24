@@ -1,0 +1,140 @@
+/// Compare Coagulate with other static site generators.
+///
+/// Each tool that is in `PATH` builds the same site: a number of Markdown articles in one layout, and a home page with a
+/// link to each article, newest first. Before each build, the output and the cache are removed. The tools take turns,
+/// and the result is the median. The work folder is temporary.
+namespace benchmark
+
+priv const USAGE: str = "usage: benchmark [--pages 2500] [--rounds 3] [--write site/data/benchmark.json]"
+
+@derive(Eq)
+priv struct Problem { message: str }
+
+priv struct Options { pages: u64 = 2500, rounds: u64 = 3, write: str = "" }
+
+@derive(std.Json)
+priv struct Row { name: str, language: str, seconds: f64 }
+
+@derive(std.Json)
+priv struct Report { pages: u64, rounds: u64, results: Vec<Row> }
+
+priv fn parse_options(args: Vec<str>) -> Options fails { Problem } {
+    let options = Options {}
+    if args.len() % 2 != 0 { fail Problem { message: USAGE } }
+    for i in 0..args.len() / 2 {
+        let value = args[i * 2 + 1].clone()
+        if args[i * 2] == "--write" { options.write = value; continue }
+        let number = std.num.parse_u64(value) catch { _ => fail Problem { message: USAGE } }
+        if number == 0 { fail Problem { message: USAGE } }
+        if args[i * 2] == "--pages" { options.pages = number } else if args[i * 2] == "--rounds" { options.rounds = number } else { fail Problem { message: USAGE } }
+    }
+    options
+}
+
+priv fn write_file(root: str, name: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = std.path.join(root, name)
+    std.sys.Fs.make_dir_all(std.path.parent(path) ?? root)?
+    std.sys.write_text(path, text)?
+}
+
+priv fn make_site(tool: Tool, root: str, articles: Vec<Article>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for file in tool.files { write_file(root, file.0, file.1)? }
+    for i in 0..articles.len() {
+        let day = articles[i].day
+        let date = if tool.name == "Cobalt" { "published_date: $day 00:00:00 +0000" } else { "date: $day" }
+        let prefix = if tool.name == "Jekyll" { "$day-" } else { "" }
+        write_file(root, "${tool.posts}/${prefix}post-$i.md", "---\ntitle: ${articles[i].title}\n$date\n---\n\n${articles[i].body}")?
+    }
+}
+
+/// Remove the output and the cache, then build. The result is the time of the build in nanoseconds.
+priv fn build(tool: Tool, root: str) -> u64 needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { std.sys.IoError, Problem } {
+    for name in [tool.output.clone(), "resources", ".jekyll-cache"] {
+        let folder = std.path.join(root, name)
+        if std.sys.Fs.exists(folder)? { std.sys.Fs.remove_tree(folder)? }
+    }
+    let command = std.sys.argv_command(tool.command)
+    command.stdout = .Capture
+    std.sys.in_dir(mut command, root)
+    let timer = std.time.Timer.start()
+    let result = std.sys.Process.run_status(command)?
+    let time = timer.elapsed_ns()
+    if result.status != std.sys.Exit.Code(0) { fail Problem { message: "${tool.name} failed:\n${result.stdout}${result.stderr}" } }
+    time
+}
+
+/// Each tool must do all of the work: each page with its text, and a home page with all links in the correct order.
+priv fn check_output(tool: Tool, root: str, articles: Vec<Article>) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Problem } {
+    let output = std.path.join(root, tool.output)
+    for i in 0..articles.len() {
+        let text = std.sys.Fs.read_text("$output/posts/post-$i/index.html")?
+        for part in ["<h1>${articles[i].title}</h1>", "<table>", "<blockquote>", "<strong>", "1 &lt; 2", "</footer>", "${articles[i].day.year}"] {
+            if !text.contains(part) { fail Problem { message: "${tool.name}: page $i has no $part" } }
+        }
+    }
+    let home = std.sys.Fs.read_text("$output/index.html")?
+    let links = home.split("<li>").len() - 1
+    if links != articles.len() { fail Problem { message: "${tool.name}: $links links on the home page" } }
+    let at = home.find("<ul>") ?? 0
+    for i in 0..articles.len() {
+        at = home.find_from("post-$i/\">", at) catch { _ => fail Problem { message: "${tool.name}: the link to page $i is absent or in the wrong position" } }
+    }
+}
+
+priv fn median(times: Vec<u64>) -> u64 {
+    let sorted = times.clone()
+    sorted.sort()
+    let middle = sorted.len() / 2
+    if sorted.len() % 2 == 1 { sorted[middle] } else { (sorted[middle - 1] + sorted[middle]) / 2 }
+}
+
+/// Seconds, to the nearest millisecond.
+priv fn to_seconds(time: u64) -> f64 { ((time + 500_000) / 1_000_000).to_f64() / 1000.0 }
+
+priv fn measure(options: Options, folder: str) -> Report needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, Problem } {
+    let tools: Vec<Tool> = []
+    for tool in move all_tools() {
+        if std.sys.which(tool.command[0], .AllowScripts).is_some() { tools.push(tool) } else { std.sys.Stdio.eprintln("not installed: ${tool.name}") }
+    }
+    let articles: Vec<Article> = []
+    for i in 0..options.pages { articles.push(make_article(i)?) }
+    for tool in tools {
+        let root = std.path.join(folder, tool.name)
+        make_site(tool, root, articles)?
+        let _ = build(tool, root)? // Also warms the file cache.
+        check_output(tool, root, articles)?
+    }
+    let times: Vec<Vec<u64>> = [[] for _ in tools]
+    for _ in 0..options.rounds {
+        for i in 0..tools.len() { times[i].push(build(tools[i], std.path.join(folder, tools[i].name))?) }
+    }
+    let results = [Row { name: tools[i].name.clone(), language: tools[i].language.clone(), seconds: to_seconds(median(times[i])) } for i in 0..tools.len()]
+    results.sort_by { (a: Row, b: Row) -> Ordering => if a.seconds < b.seconds { .Less } else if a.seconds > b.seconds { .Greater } else { .Equal } }
+    Report { pages: options.pages, rounds: options.rounds, results }
+}
+
+priv fn run(options: Options) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, Problem } {
+    let work = std.r#test.TempDir.with_prefix("benchmark")?
+    let folder = work.path().clone()
+    defer work.close_quiet()
+    let report = measure(options, folder)?
+    for row in report.results { std.sys.Stdio.write_out("${row.name} (${row.language}): ${row.seconds} s\n")? }
+    if !options.write.is_empty() {
+        let json = std.json.format_pretty_with(std.json.encode(report), std.json.PrettyOptions { indent: 4 })?
+        std.sys.write_text(options.write, "$json\n")?
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            run(parse_options(std.os.args())?)?
+            0
+        } catch {
+            Problem { message } => { std.sys.Stdio.eprintln(message); 1 },
+            std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$path: $kind"); 1 },
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("A file is not UTF-8 text"); 1 },
+            std.json.Bad { .. } => { std.sys.Stdio.eprintln("The result is not correct JSON"); 1 },
+        }
+    }
+}

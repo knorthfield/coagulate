@@ -19,7 +19,7 @@ from your memory of Blade, Jinja2, Vue or JSX. This file is the reference.
     coagulate build --env production   writes build_production/, with the values of [env.production.site]
     coagulate watch                    builds again after each change (start it again after a change to coagulate.toml)
 
-There is no web server, no `init` and no `--help`. To look at a site: `python3 -m http.server -d build_local`.
+There is no web server, no `init` and no `--help`. To look at a site: `npx serve build_local`.
 
 ## Files
 

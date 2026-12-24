@@ -1,0 +1,7 @@
+/// `benchmark`: compares Coagulate with other static site generators. It starts the other programs.
+Package {
+    name: "benchmark"
+    version: "0.1.0"
+    entry: "benchmark.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+}
