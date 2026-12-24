@@ -28,6 +28,8 @@ priv struct State {
     out: str
     depth: u64
     line: u64
+    /// The data of this page only.
+    page: Value
 }
 
 priv const MAX_DEPTH: u64 = 64
@@ -52,9 +54,10 @@ priv fn find_local(s: State, name: str) -> Option<view Value> from { s } {
     .None
 }
 
-/// Render the template `name`. The members of the dict `globals` are visible in all templates and macros.
-pub fn Templates.render(t: Templates, name: str, globals: Value) -> str fails { Error } {
-    let state = State { scopes: [Scope.new(false)], chain: [], out: "", depth: 0, line: 1 }
+/// Render the template `name`. All templates and macros see `page` and the members of the dict `globals`.
+/// `page` is separate so that many pages can share `globals` without a copy.
+pub fn Templates.render(t: Templates, name: str, globals: Value, move page: Value) -> str fails { Error } {
+    let state = State { scopes: [Scope.new(false)], chain: [], out: "", depth: 0, line: 1, page }
     let current = name.clone()
     while true {
         let .Some(template) = t.by_name.get_view_str(current) else {

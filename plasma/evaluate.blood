@@ -26,6 +26,7 @@ priv fn find_path(globals: Value, state: State, expression: Expression) -> Optio
     let parts: Vec<str> = []
     if !path_parts(expression, mut parts) { return .None }
     if find_local(state, parts[0]) is .Some(local) { return copy_at(local, parts[1..parts.len()]) }
+    if parts[0] == "page" { return copy_at(state.page, parts[1..parts.len()]) }
     copy_at(globals, parts.view_of())
 }
 

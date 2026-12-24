@@ -1,0 +1,74 @@
+namespace coagulate
+
+/// A folder `source/_<name>/` of Markdown files.
+pub struct Collection {
+    pub name: str
+    /// The template for each item. Empty: the items get no page, and have `content` in the templates.
+    pub layout: str
+    /// The first part of the URL of each item.
+    pub path: str
+    /// The member that sets the order. A "-" in front puts the highest value first. Empty: by file name.
+    pub sort: str
+}
+
+pub struct Config {
+    pub site: plasma.Value
+    /// Files in `source/` that are published although their name starts with "_".
+    pub publish: Vec<str>
+    pub collections: Vec<Collection>
+}
+
+priv fn from_toml(value: toml.Value) -> plasma.Value {
+    match value {
+        .Str(v) => plasma.Value.Str(v.clone()),
+        .Int(v) => plasma.Value.Int(v),
+        .Float(v) => plasma.Value.Str("$v"),
+        .Bool(v) => plasma.Value.Bool(v),
+        .DateTime { raw, .. } => plasma.Value.Str(raw.clone()),
+        .Array(items) => plasma.Value.List([from_toml(item) for item in items]),
+        .Table(entries) => {
+            let dict = plasma.Value.empty_dict()
+            for entry in entries { dict.set(entry.key, from_toml(entry.value)) }
+            dict
+        }
+    }
+}
+
+priv fn text_member(value: plasma.Value, name: str) -> str {
+    if value.get_view(name) is .Some(member) { member.text_of() ?? "" } else { "" }
+}
+
+/// Read `coagulate.toml`. The members of `[env.<env>.site]` replace those of `[site]`.
+pub fn parse_config(text: str, env: str) -> Config fails { Fault } {
+    let parsed = toml.parse(text) catch { e => fail Fault { message: "coagulate.toml:${e.line}: ${e.msg}" } }
+    let root = from_toml(parsed)
+    let site = if root.get_view("site") is .Some(member) { member.to_owned() } else { plasma.Value.empty_dict() }
+    if !env.is_empty() {
+        let .Some(environments) = root.get_view("env") else { fail Fault { message: "coagulate.toml: there is no [env.$env]" } }
+        let .Some(chosen) = environments.get_view(env) else { fail Fault { message: "coagulate.toml: there is no [env.$env]" } }
+        if chosen.get_view("site") is .Some(changes) {
+            if changes is .Dict { keys, values } {
+                for i in 0..keys.len() { site.set(keys[i], values[i].clone()) }
+            }
+        }
+    }
+    let publish: Vec<str> = []
+    if root.get_view("publish") is .Some(names) {
+        if names is .List(items) {
+            for item in items { publish.push(item.text_of() ?? "") }
+        }
+    }
+    let collections: Vec<Collection> = []
+    if root.get_view("collections") is .Some(tables) {
+        if tables is .Dict { keys, values } {
+            for i in 0..keys.len() {
+                let path = text_member(values[i], "path")
+                collections.push(Collection {
+                    name: keys[i].clone(), layout: text_member(values[i], "layout"),
+                    path: if path.is_empty() { keys[i].clone() } else { path }, sort: text_member(values[i], "sort"),
+                })
+            }
+        }
+    }
+    Config { site, publish, collections }
+}

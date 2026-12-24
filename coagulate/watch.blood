@@ -1,0 +1,23 @@
+namespace coagulate
+
+/// The folders that a build reads. A change to `coagulate.toml` needs a new start.
+priv const WATCHED: [str; 3] = ["source", "templates", "data"]
+
+/// Build, then build again after each change, until the program is stopped. A fault does not stop it.
+priv fn watch_and_build(env: str) needs { std.os.Libc, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+    let watcher = watch.Watch.open(watch.Config { ignore: [".git"], coalesce_ms: 50, gitignore: false })?
+    defer watch.Watch.close(move watcher)
+    for folder in WATCHED {
+        if std.sys.Fs.exists(folder)? { let _ = watcher.attach(folder) }
+    }
+    let _ = build_and_report(env)
+    let events: Vec<watch.Event> = []
+    let overflows: Vec<watch.Overflow> = []
+    while true {
+        let count = watcher.next_batch(mut events, 60_000)?
+        let missed = watcher.take_overflow(mut overflows)
+        if count > 0 || missed > 0 { let _ = build_and_report(env) }
+        events.clear()
+        overflows.clear()
+    }
+}

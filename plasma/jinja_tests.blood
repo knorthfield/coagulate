@@ -19,7 +19,9 @@ fn render_case(source: str) -> str fails { Error, std.json.Bad } {
 "#)?)
     templates.add(parse(r#"middle.html"#, r#"{% extends 'base.html' %}{% block title %}Middle{% endblock %}{% block body %}<main>{% block content %}{% endblock %}</main>{% endblock %}"#)?)
     templates.add(parse("case.html", source)?)
-    templates.render("case.html", Value.from_json(std.json.Value.parse(DATA)?))?
+    let data = Value.from_json(std.json.Value.parse(DATA)?)
+    let page = data.get_view("page") ?? Value.Null
+    templates.render("case.html", data, page.to_owned())?
 }
 
 test "jinja: text and escapes" {

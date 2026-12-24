@@ -1,0 +1,30 @@
+namespace coagulate
+
+/// A problem that stops the build. The text says which file is wrong and why.
+@derive(Eq)
+pub struct Fault { pub message: str }
+
+priv fn file_fault(path: str, error: std.sys.IoError) -> Fault { Fault { message: "$path: ${error.kind}" } }
+
+priv fn read_file(path: str) -> str needs { std.sys.Fs } fails { Fault } {
+    std.sys.Fs.read_text(path) catch {
+        std.Malformed { .. } => fail Fault { message: "$path: the file is not UTF-8 text" },
+        std.sys.IoError { kind, .. } => fail Fault { message: "$path: $kind" },
+    }
+}
+
+/// All files below `folder`, as paths relative to it, in alphabetical order. An absent folder has no files.
+priv fn list_files(folder: str) -> Vec<str> needs { std.sys.Fs } fails { Fault } {
+    let files: Vec<str> = []
+    let folders: Vec<str> = [""]
+    if !(std.sys.Fs.exists(folder) catch { e => fail file_fault(folder, e) }) { return files }
+    while (try folders.pop()).ok() is .Some(inner) {
+        let entries = std.sys.Fs.list(std.path.join(folder, inner)) catch { e => fail file_fault(folder, e) }
+        for entry in entries {
+            let path = if inner.is_empty() { entry.name.clone() } else { "$inner/${entry.name}" }
+            if entry.kind is .Dir { folders.push(path) } else if entry.kind is .File { files.push(path) }
+        }
+    }
+    files.sort()
+    files
+}

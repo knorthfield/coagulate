@@ -97,7 +97,8 @@ out = ["// Written by tools/make-jinja-tests.py. Do not edit: change the cases t
        "    let templates = Templates.new()"]
 for name, source in PARTIALS.items():
     out.append(f"    templates.add(parse({raw(name)}, {raw(source)})?)")
-out += ['    templates.add(parse("case.html", source)?)', '    templates.render("case.html", Value.from_json(std.json.Value.parse(DATA)?))?', "}", ""]
+out += ['    templates.add(parse("case.html", source)?)', '    let data = Value.from_json(std.json.Value.parse(DATA)?)',
+        '    let page = data.get_view("page") ?? Value.Null', '    templates.render("case.html", data, page.to_owned())?', "}", ""]
 for name, source in CASES.items():
     expected = environment.from_string(source).render()
     out += [f'test "jinja: {name}" {{', f"    assert render_case({raw(source)})? == {raw(expected)}", "}", ""]

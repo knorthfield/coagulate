@@ -9,7 +9,7 @@ fn outcome(source: str) -> str {
         templates.add(parse("self.html", "{% extends \"self.html\" %}")?)
         templates.add(parse("t.html", source)?)
         let globals = Value.Dict { keys: ["site", "rows"], values: [Value.Dict { keys: ["name"], values: [Value.Str("Q")] }, Value.List([Value.Int(1)])] }
-        "ok: ${templates.render("t.html", globals)?}"
+        "ok: ${templates.render("t.html", globals, .Null)?}"
     } catch { e => e.to_text() }
 }
 

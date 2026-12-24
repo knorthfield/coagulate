@@ -1,5 +1,27 @@
 namespace coagulate
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("coagulate\n")?
+priv const USAGE: str = "usage: coagulate build|watch [--env NAME]"
+
+/// Build one time, and print the result. False when the build failed.
+priv fn build_and_report(env: str) -> bool needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.tasks.Tasks } {
+    let timer = std.time.Timer.start()
+    try {
+        let summary = build(env)?
+        std.sys.Stdio.eprintln("Built ${summary.pages} pages in ${timer.elapsed_ms()} ms: ${summary.written} files written, ${summary.removed} removed")
+        true
+    } catch { Fault { message } => { std.sys.Stdio.eprintln("Build failed: $message"); false } }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        let has_env = args.len() == 3 && args[1] == "--env" && !args[2].is_empty()
+        if (args.len() == 1 || has_env) && (args[0] == "build" || args[0] == "watch") {
+            let env = if has_env { args[2].clone() } else { "" }
+            if args[0] == "build" { return if build_and_report(env) { 0 } else { 1 } }
+            watch_and_build(env) catch { e => { std.sys.Stdio.eprintln("Watch failed: ${e.path}: ${e.kind}"); return 1 } }
+        }
+        std.sys.Stdio.eprintln(USAGE)
+        2
+    }
 }

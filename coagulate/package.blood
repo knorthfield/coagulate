@@ -1,6 +1,10 @@
+/// `coagulate`: the static site generator. It has no network access.
 Package {
     name: "coagulate"
     version: "0.1.0"
     entry: "coagulate.main"
-    deps: [Dep { name: "plasma" }]
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    // For the calls to the operating system in `watch`.
+    ffi: Ffi {}
+    deps: [Dep { name: "plasma" }, Dep { name: "watch", source: .Blood, caps: [.Clock, .Env, .Fs], allow_ffi: true }, Dep { name: "yaml", source: .Blood }, Dep { name: "md", source: .Blood }, Dep { name: "toml", source: .Blood }]
 }

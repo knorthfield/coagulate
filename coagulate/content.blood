@@ -1,0 +1,162 @@
+namespace coagulate
+
+/// A page to render.
+pub struct Page {
+    /// The place in the output folder, for example "about/index.html".
+    pub output: str
+    pub template: str
+    pub data: plasma.Value
+    /// Becomes `page.content`. Empty for a page that is only a template.
+    pub markdown: str
+}
+
+pub struct Content {
+    pub pages: Vec<Page>
+    /// Each collection by its name: a list of its items, without drafts and future items.
+    pub collections: plasma.Value
+    /// Files to copy, relative to `source/`.
+    pub files: Vec<str>
+}
+
+priv fn from_yaml(doc: yaml.Doc, id: yaml.NodeId) -> plasma.Value {
+    let node = doc.resolve(id) ?? id
+    let kind = doc.kind(node)
+    if kind is .Seq {
+        let items: Vec<plasma.Value> = []
+        let child = doc.first_child(node)
+        while child is .Some(item) {
+            items.push(from_yaml(doc, item))
+            child = doc.next_child(node, item)
+        }
+        return plasma.Value.List(items)
+    }
+    if kind is .Map {
+        let dict = plasma.Value.empty_dict()
+        // A map has a key, then its value, then the next key.
+        let child = doc.first_child(node)
+        while child is .Some(key) {
+            let .Some(value) = doc.next_child(node, key) else { break }
+            dict.set(doc.as_str(key) ?? "", from_yaml(doc, value))
+            child = doc.next_child(node, value)
+        }
+        return dict
+    }
+    if doc.is_null(node) { return plasma.Value.Null }
+    if doc.as_bool(node) is .Some(b) { return plasma.Value.Bool(b) }
+    if doc.as_i64(node) is .Some(n) { return plasma.Value.Int(n) }
+    plasma.Value.Str(doc.as_str(node) ?? "")
+}
+
+/// Split a Markdown file into its front matter and its text. A file without front matter has an empty dict.
+pub fn split_front_matter(path: str, text: str) -> (plasma.Value, str) fails { Fault } {
+    if !text.starts_with("---\n") { return (plasma.Value.empty_dict(), text.clone()) }
+    let end = text.find_from("\n---", 3) catch { _ => fail Fault { message: "$path:1: the front matter has no end" } }
+    let doc = yaml.parse(text[4..std.num.max(end + 1, 4)]) catch { e => fail Fault { message: "$path:${e.line + 1}: ${e.msg}" } }
+    let data = if doc.root_id() is .Some(root) { from_yaml(doc, root) } else { plasma.Value.empty_dict() }
+    if !(data is .Dict { .. }) { fail Fault { message: "$path:2: the front matter is not a list of names and values" } }
+    let body = text.find_from("\n", end + 1) ?? text.len()
+    (data, text[body..text.len()].clone())
+}
+
+priv fn to_html(markdown: str) -> str { md.to_html_with(markdown, md.Options { unsafe_html: true }) }
+
+/// The URL path and the output file of a page: "about" is "/about/", and "a/index" is "/a/".
+pub fn page_address(name: str) -> (str, str) {
+    let folder = if name == "index" { "" } else if name.ends_with("/index") { name[0..name.len() - 6].clone() } else { name.clone() }
+    if folder.is_empty() { ("/", "index.html") } else { ("/$folder/", "$folder/index.html") }
+}
+
+/// The last part of a path, without its extension.
+pub fn slug_of(path: str) -> str {
+    let from = try { path.rfind("/")? + 1 } catch { std.NotFound { .. } => 0 }
+    let to = path.rfind(".") ?? path.len()
+    path[from..std.num.max(from, to)].clone()
+}
+
+priv fn set_address(mut data: plasma.Value, slug: str, path: str, base_url: str) {
+    data.set("slug", .Str(slug.clone()))
+    data.set("path", .Str(path.clone()))
+    data.set("url", .Str("$base_url$path"))
+}
+
+/// False for a draft, and for an item with a date after `today`.
+priv fn is_live(file: str, data: plasma.Value, today: str) -> bool fails { Fault } {
+    if data.get_view("draft") is .Some(draft) {
+        if draft.is_true() { return false }
+    }
+    let .Some(member) = data.get_view("date") else { return true }
+    let date = member.text_of() ?? ""
+    let _ = std.time.parse_date(date) catch { _ => fail Fault { message: "$file: \"date\" must be a date such as 2026-12-24" } }
+    !(std.text.cmp(date, today) is .Greater)
+}
+
+priv fn compare_items(a: plasma.Value, b: plasma.Value, sort: str) -> Ordering {
+    let by_slug = std.text.cmp(text_member(a, "slug"), text_member(b, "slug"))
+    if sort.is_empty() { return by_slug }
+    let is_reverse = sort.starts_with("-")
+    let member = if is_reverse { sort[1..sort.len()].clone() } else { sort.clone() }
+    let order = if is_reverse { std.text.cmp(text_member(b, member), text_member(a, member)) } else { std.text.cmp(text_member(a, member), text_member(b, member)) }
+    if order is .Equal { by_slug } else { order }
+}
+
+priv fn is_hidden(path: str) -> bool { path.starts_with("_") || path.contains("/_") || path.starts_with(".") || path.contains("/.") }
+
+/// Read all content below `source` and the page templates `templates/pages/`.
+pub fn load_content(config: Config, today: str, template_names: Vec<str>) -> Content needs { std.sys.Fs } fails { Fault } {
+    let base_url = text_member(config.site, "base_url")
+    let pages: Vec<Page> = []
+    let collections = plasma.Value.empty_dict()
+    for collection in config.collections {
+        let items: Vec<plasma.Value> = []
+        let folder = "source/_${collection.name}"
+        for file in list_files(folder)? {
+            if !file.ends_with(".md") { continue }
+            let (data, markdown) = split_front_matter("$folder/$file", read_file("$folder/$file")?)?
+            if !is_live("$folder/$file", data, today)? { continue }
+            let slug = slug_of(file)
+            if collection.layout.is_empty() {
+                data.set("slug", .Str(slug))
+                data.set("content", .Safe(to_html(markdown)))
+            } else {
+                let (path, output) = page_address("${collection.path}/$slug")
+                set_address(mut data, slug, path, base_url)
+                pages.push(Page { output, template: collection.layout.clone(), data: data.clone(), markdown })
+            }
+            items.push(data)
+        }
+        items.sort_by({ (a: plasma.Value, b: plasma.Value) -> Ordering => compare_items(a, b, collection.sort) })
+        collections.set(collection.name, .List(items))
+    }
+    let files: Vec<str> = []
+    for file in list_files("source")? {
+        if is_hidden(file) {
+            if config.publish.contains(file) { files.push(file.clone()) }
+            continue
+        }
+        if !file.ends_with(".md") {
+            files.push(file.clone())
+            continue
+        }
+        let (data, markdown) = split_front_matter("source/$file", read_file("source/$file")?)?
+        let layout = text_member(data, "layout")
+        if layout.is_empty() || !is_live("source/$file", data, today)? { continue }
+        let (path, output) = page_address(file[0..file.len() - 3])
+        set_address(mut data, slug_of(file), path, base_url)
+        pages.push(Page { output, template: layout, data, markdown })
+    }
+    for template in template_names {
+        if !template.starts_with("pages/") { continue }
+        let name = template[6..template.len()].clone()
+        let data = plasma.Value.empty_dict()
+        let (path, output) = ("/$name", name.clone())
+        // 404.html and other kinds of file, such as sitemap.xml, keep their name.
+        if name.ends_with(".html") && name != "404.html" {
+            let (page_path, page_output) = page_address(name[0..name.len() - 5])
+            path = page_path
+            output = page_output
+        }
+        set_address(mut data, slug_of(name), path, base_url)
+        pages.push(Page { output, template: template.clone(), data, markdown: "" })
+    }
+    Content { pages, collections, files }
+}

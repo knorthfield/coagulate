@@ -1,0 +1,114 @@
+namespace coagulate
+
+priv const CONFIG: str = r#"
+publish = ["_headers"]
+
+[site]
+name = "Tom & Co"
+base_url = ""
+
+[env.production.site]
+base_url = "https://example.com"
+
+[collections.articles]
+layout = "layouts/article.html"
+
+[collections.studies]
+layout = "layouts/article.html"
+path = "evidence"
+sort = "-date"
+
+[collections.quotes]
+"#
+
+/// Put a small site in the in-memory file system.
+fn make_site() needs { std.sys.Fs } fails { std.sys.IoError } {
+    let files: Vec<(str, str)> = [
+        ("coagulate.toml", CONFIG),
+        ("data/stats.json", "{\"count\": 12}"),
+        ("source/_headers", "h"),
+        ("source/_plan.md", "secret"),
+        ("source/robots.txt", "r"),
+        ("source/images/a.svg", "<svg/>"),
+        ("source/notes.md", "no front matter"),
+        ("source/leadership/index.md", "---\nlayout: layouts/article.html\ntitle: Lead\n---\nLead text"),
+        ("source/_articles/b.md", "---\ntitle: \"B: \\\"b\\\"\"\ndate: 1969-05-01\ntags: [x, y]\n---\n# Hello\n\nWorld's"),
+        ("source/_articles/a.md", "---\ntitle: A\n---\nText"),
+        ("source/_articles/later.md", "---\ntitle: Later\ndate: 2999-01-01\n---\nText"),
+        ("source/_articles/draft.md", "---\ntitle: Draft\ndraft: true\n---\nText"),
+        ("source/_studies/old.md", "---\ntitle: Old\ndate: 1950-01-01\n---\n"),
+        ("source/_studies/new.md", "---\ntitle: New\ndate: 1960-01-01\n---\n"),
+        ("source/_quotes/one/ann.md", "---\nname: Ann\n---\nSaid *it*"),
+        ("templates/layouts/article.html", "<title>{{ page.title }}</title>{{ page.url }}|{{ page.content | default('') }}"),
+        ("templates/pages/index.html", "{% for a in articles %}{{ a.path }} {% endfor %}{% for s in studies %}{{ s.path }} {% endfor %}{{ quotes[0].slug }} {{ quotes[0].content | striptags }} {{ data.stats.count }} {{ site.name }}"),
+        ("templates/pages/about.html", "{{ page.path }}"),
+        ("templates/pages/404.html", "{{ page.path }}"),
+        ("templates/pages/sitemap.xml", "{{ page.slug }}"),
+    ]
+    for file in files {
+        std.sys.Fs.make_dir_all(std.path.parent(file.0) ?? ".")?
+        std.sys.write_text(file.0, file.1)?
+    }
+}
+
+/// The fault of a build after one file changes.
+fn fault_with(path: str, text: str) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError } {
+    std.sys.write_text(path, text)?
+    try { let _ = build("")?; "no fault" } catch { Fault { message } => message }
+}
+
+test "a build makes the pages and copies the files" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.tasks.PoolTasks } {
+        make_site()?
+        let summary = build("")?
+        assert summary.pages == 9
+        assert list_files("build_local")? == ["404.html", "_headers", "about/index.html", "articles/a/index.html", "articles/b/index.html", "evidence/new/index.html", "evidence/old/index.html", "images/a.svg", "index.html", "leadership/index.html", "robots.txt", "sitemap.xml"]
+        assert read_file("build_local/index.html")? == "/articles/a/ /articles/b/ /evidence/new/ /evidence/old/ ann Said it 12 Tom &amp; Co"
+        assert read_file("build_local/articles/b/index.html")? == "<title>B: &#34;b&#34;</title>/articles/b/|<h1 id=\"hello\">Hello</h1>\n<p>World&#39;s</p>\n"
+        assert read_file("build_local/about/index.html")? == "/about/"
+        assert read_file("build_local/404.html")? == "/404.html"
+        assert read_file("build_local/sitemap.xml")? == "sitemap"
+    }
+}
+
+test "an environment changes the site values and the output folder" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.tasks.PoolTasks } {
+        make_site()?
+        let _ = build("production")?
+        assert read_file("build_production/leadership/index.html")?.starts_with("<title>Lead</title>https://example.com/leadership/|")
+        assert (try build("staging")).err() == .Some(Fault { message: "coagulate.toml: there is no [env.staging]" })
+    }
+}
+
+test "a second build writes only changes and removes old files" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.tasks.PoolTasks } {
+        make_site()?
+        let _ = build("")?
+        let same = build("")?
+        assert same.written == 0 && same.removed == 0
+        std.sys.Fs.remove("source/_studies/old.md")?
+        let after = build("")?
+        assert after.written == 1 && after.removed == 1
+        assert !std.sys.Fs.exists("build_local/evidence/old")?
+        assert std.sys.Fs.exists("build_local/evidence/new/index.html")?
+    }
+}
+
+test "a fault names the file and the line, and leaves the output as it was" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.tasks.PoolTasks } {
+        make_site()?
+        let _ = build("")?
+        assert fault_with("source/_articles/a.md", "---\ntitle: A\ndate: 1 May\n---\n")? == "source/_articles/a.md: \"date\" must be a date such as 2026-12-24"
+        assert fault_with("source/_articles/a.md", "---\ntitle: A\n")? == "source/_articles/a.md:1: the front matter has no end"
+        assert fault_with("source/_articles/a.md", "---\ntitle: \"A\nb: c\n---\n")?.starts_with("source/_articles/a.md:")
+        assert fault_with("source/_articles/a.md", "---\nname: A\n---\n")? == "templates/layouts/article.html:1: \"title\" has no value (for the page articles/a/index.html)"
+        assert read_file("build_local/articles/a/index.html")?.starts_with("<title>A</title>")
+    }
+}
+
+test "two pages with one address are a fault" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.tasks.PoolTasks } {
+        make_site()?
+        assert fault_with("templates/pages/leadership.html", "x")? == "two pages have the same address: leadership/index.html"
+    }
+}
