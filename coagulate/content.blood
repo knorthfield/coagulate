@@ -5,7 +5,7 @@ pub struct Page {
     /// The place in the output folder, for example "about/index.html".
     pub output: str
     pub template: str
-    pub data: transfusion.Value
+    pub data: stigmata.Value
     /// Becomes `page.content`. Empty for a page that is only a template.
     pub markdown: str
 }
@@ -13,25 +13,25 @@ pub struct Page {
 pub struct Content {
     pub pages: Vec<Page>
     /// Each collection by its name: a list of its items, without drafts and future items.
-    pub collections: transfusion.Value
+    pub collections: stigmata.Value
     /// Files to copy, relative to `source/`.
     pub files: Vec<str>
 }
 
-priv fn from_yaml(doc: yaml.Doc, id: yaml.NodeId) -> transfusion.Value {
+priv fn from_yaml(doc: yaml.Doc, id: yaml.NodeId) -> stigmata.Value {
     let node = doc.resolve(id) ?? id
     let kind = doc.kind(node)
     if kind is .Seq {
-        let items: Vec<transfusion.Value> = []
+        let items: Vec<stigmata.Value> = []
         let child = doc.first_child(node)
         while child is .Some(item) {
             items.push(from_yaml(doc, item))
             child = doc.next_child(node, item)
         }
-        return transfusion.Value.List(items)
+        return stigmata.Value.List(items)
     }
     if kind is .Map {
-        let dict = transfusion.Value.empty_dict()
+        let dict = stigmata.Value.empty_dict()
         // A map has a key, then its value, then the next key.
         let child = doc.first_child(node)
         while child is .Some(key) {
@@ -41,18 +41,18 @@ priv fn from_yaml(doc: yaml.Doc, id: yaml.NodeId) -> transfusion.Value {
         }
         return dict
     }
-    if doc.is_null(node) { return transfusion.Value.Null }
-    if doc.as_bool(node) is .Some(b) { return transfusion.Value.Bool(b) }
-    if doc.as_i64(node) is .Some(n) { return transfusion.Value.Int(n) }
-    transfusion.Value.Str(doc.as_str(node) ?? "")
+    if doc.is_null(node) { return stigmata.Value.Null }
+    if doc.as_bool(node) is .Some(b) { return stigmata.Value.Bool(b) }
+    if doc.as_i64(node) is .Some(n) { return stigmata.Value.Int(n) }
+    stigmata.Value.Str(doc.as_str(node) ?? "")
 }
 
 /// Split a Markdown file into its front matter and its text. A file without front matter has an empty dict.
-pub fn split_front_matter(path: str, text: str) -> (transfusion.Value, str) fails { Fault } {
-    if !text.starts_with("---\n") { return (transfusion.Value.empty_dict(), text.clone()) }
+pub fn split_front_matter(path: str, text: str) -> (stigmata.Value, str) fails { Fault } {
+    if !text.starts_with("---\n") { return (stigmata.Value.empty_dict(), text.clone()) }
     let end = text.find_from("\n---", 3) catch { _ => fail Fault { message: "$path:1: the front matter has no end" } }
     let doc = yaml.parse(text[4..std.num.max(end + 1, 4)]) catch { e => fail Fault { message: "$path:${e.line + 1}: ${e.msg}" } }
-    let data = if doc.root_id() is .Some(root) { from_yaml(doc, root) } else { transfusion.Value.empty_dict() }
+    let data = if doc.root_id() is .Some(root) { from_yaml(doc, root) } else { stigmata.Value.empty_dict() }
     if !(data is .Dict { .. }) { fail Fault { message: "$path:2: the front matter is not a list of names and values" } }
     let body = text.find_from("\n", end + 1) ?? text.len()
     (data, text[body..text.len()].clone())
@@ -73,14 +73,14 @@ pub fn slug_of(path: str) -> str {
     path[from..std.num.max(from, to)].clone()
 }
 
-priv fn set_address(mut data: transfusion.Value, slug: str, path: str, base_url: str) {
+priv fn set_address(mut data: stigmata.Value, slug: str, path: str, base_url: str) {
     data.set("slug", .Str(slug.clone()))
     data.set("path", .Str(path.clone()))
     data.set("url", .Str("$base_url$path"))
 }
 
 /// False for a draft, and for an item with a date after `today`.
-priv fn is_live(file: str, data: transfusion.Value, today: str) -> bool fails { Fault } {
+priv fn is_live(file: str, data: stigmata.Value, today: str) -> bool fails { Fault } {
     if data.get_view("draft") is .Some(draft) {
         if draft.is_true() { return false }
     }
@@ -90,7 +90,7 @@ priv fn is_live(file: str, data: transfusion.Value, today: str) -> bool fails { 
     !(std.text.cmp(date, today) is .Greater)
 }
 
-priv fn compare_items(a: transfusion.Value, b: transfusion.Value, sort: str) -> Ordering {
+priv fn compare_items(a: stigmata.Value, b: stigmata.Value, sort: str) -> Ordering {
     let by_slug = std.text.cmp(text_member(a, "slug"), text_member(b, "slug"))
     if sort.is_empty() { return by_slug }
     let is_reverse = sort.starts_with("-")
@@ -105,9 +105,9 @@ priv fn is_hidden(path: str) -> bool { path.starts_with("_") || path.contains("/
 pub fn load_content(config: Config, today: str, template_names: Vec<str>) -> Content needs { std.sys.Fs } fails { Fault } {
     let base_url = text_member(config.site, "base_url")
     let pages: Vec<Page> = []
-    let collections = transfusion.Value.empty_dict()
+    let collections = stigmata.Value.empty_dict()
     for collection in config.collections {
-        let items: Vec<transfusion.Value> = []
+        let items: Vec<stigmata.Value> = []
         let folder = "source/_${collection.name}"
         for file in list_files(folder)? {
             if !file.ends_with(".md") { continue }
@@ -124,7 +124,7 @@ pub fn load_content(config: Config, today: str, template_names: Vec<str>) -> Con
             }
             items.push(data)
         }
-        items.sort_by({ (a: transfusion.Value, b: transfusion.Value) -> Ordering => compare_items(a, b, collection.sort) })
+        items.sort_by({ (a: stigmata.Value, b: stigmata.Value) -> Ordering => compare_items(a, b, collection.sort) })
         collections.set(collection.name, .List(items))
     }
     let files: Vec<str> = []
@@ -147,7 +147,7 @@ pub fn load_content(config: Config, today: str, template_names: Vec<str>) -> Con
     for template in template_names {
         if !template.starts_with("pages/") { continue }
         let name = template[6..template.len()].clone()
-        let data = transfusion.Value.empty_dict()
+        let data = stigmata.Value.empty_dict()
         let (path, output) = ("/$name", name.clone())
         // 404.html and other kinds of file, such as sitemap.xml, keep their name.
         if name.ends_with(".html") && name != "404.html" {

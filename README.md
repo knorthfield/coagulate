@@ -3,7 +3,7 @@
 A small static site generator, written in [Blood](https://blood-lang.org). It makes a site from Markdown
 files and templates. We made it for quarterdeck.co.uk: about 2,400 pages in approximately one second.
 
-The templates use [Transfusion](https://github.com/quarterdeck/transfusion), a strict subset of Jinja2.
+The templates use [Stigmata](https://github.com/quarterdeck/stigmata), a strict subset of Jinja2.
 
 > **Early software.** We made this for our own website, and it has only what that site needs. Blood is
 > pre-alpha, and this tool can change without notice. It publishes the HTML in your Markdown files as it is:

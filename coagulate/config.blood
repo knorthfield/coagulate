@@ -12,29 +12,29 @@ pub struct Collection {
 }
 
 pub struct Config {
-    pub site: transfusion.Value
+    pub site: stigmata.Value
     /// Files in `source/` that are published although their name starts with "_".
     pub publish: Vec<str>
     pub collections: Vec<Collection>
 }
 
-priv fn from_toml(value: toml.Value) -> transfusion.Value {
+priv fn from_toml(value: toml.Value) -> stigmata.Value {
     match value {
-        .Str(v) => transfusion.Value.Str(v.clone()),
-        .Int(v) => transfusion.Value.Int(v),
-        .Float(v) => transfusion.Value.Str("$v"),
-        .Bool(v) => transfusion.Value.Bool(v),
-        .DateTime { raw, .. } => transfusion.Value.Str(raw.clone()),
-        .Array(items) => transfusion.Value.List([from_toml(item) for item in items]),
+        .Str(v) => stigmata.Value.Str(v.clone()),
+        .Int(v) => stigmata.Value.Int(v),
+        .Float(v) => stigmata.Value.Str("$v"),
+        .Bool(v) => stigmata.Value.Bool(v),
+        .DateTime { raw, .. } => stigmata.Value.Str(raw.clone()),
+        .Array(items) => stigmata.Value.List([from_toml(item) for item in items]),
         .Table(entries) => {
-            let dict = transfusion.Value.empty_dict()
+            let dict = stigmata.Value.empty_dict()
             for entry in entries { dict.set(entry.key, from_toml(entry.value)) }
             dict
         }
     }
 }
 
-priv fn text_member(value: transfusion.Value, name: str) -> str {
+priv fn text_member(value: stigmata.Value, name: str) -> str {
     if value.get_view(name) is .Some(member) { member.text_of() ?? "" } else { "" }
 }
 
@@ -42,7 +42,7 @@ priv fn text_member(value: transfusion.Value, name: str) -> str {
 pub fn parse_config(text: str, env: str) -> Config fails { Fault } {
     let parsed = toml.parse(text) catch { e => fail Fault { message: "coagulate.toml:${e.line}: ${e.msg}" } }
     let root = from_toml(parsed)
-    let site = if root.get_view("site") is .Some(member) { member.to_owned() } else { transfusion.Value.empty_dict() }
+    let site = if root.get_view("site") is .Some(member) { member.to_owned() } else { stigmata.Value.empty_dict() }
     if !env.is_empty() {
         let .Some(environments) = root.get_view("env") else { fail Fault { message: "coagulate.toml: there is no [env.$env]" } }
         let .Some(chosen) = environments.get_view(env) else { fail Fault { message: "coagulate.toml: there is no [env.$env]" } }
