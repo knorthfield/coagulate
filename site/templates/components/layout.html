@@ -13,12 +13,12 @@
     <meta property="og:description" content="{{ site.description }}">
     <meta property="og:url" content="{{ page.url }}">
     <meta property="og:image" content="{{ site.base_url }}/images/cells.png">
-    <link rel="alternate" type="text/plain" href="/llms.txt" title="Guide for AI agents">
-    <link rel="icon" href="/favicon.svg">
-    <link rel="preload" href="/fonts/openmono-kinky-400.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/style.css">
-    <script type="module" src="/main.js"></script>
+    <link rel="alternate" type="text/plain" href="{{ site.root }}/llms.txt" title="Guide for AI agents">
+    <link rel="icon" href="{{ site.root }}/favicon.svg">
+    <link rel="preload" href="{{ site.root }}/fonts/openmono-kinky-400.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="{{ site.root }}/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="{{ site.root }}/style.css">
+    <script type="module" src="{{ site.root }}/main.js"></script>
 </head>
 <body>
 <svg width="0" height="0" class="filters" aria-hidden="true">
@@ -28,10 +28,10 @@
 </svg>
 <a class="skip" href="#content">skip to the content</a>
 <header class="top">
-    <a class="mark" href="/">{{ site.name.upper() }}</a>
+    <a class="mark" href="{{ site.root }}/">{{ site.name.upper() }}</a>
     <nav aria-label="Main">
         @for part in site.navigation {
-        <a href="/#{{ part }}">{{ part }}</a>
+        <a href="{{ site.root }}/#{{ part }}">{{ part }}</a>
         }
         <a href="{{ site.repository }}">GitHub ↗</a>
         <button type="button" data-motion hidden>pause</button>

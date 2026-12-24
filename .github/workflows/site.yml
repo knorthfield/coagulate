@@ -1,0 +1,46 @@
+name: Publish the site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      BLOOD: blood-0.0.22-linux-x86_64.tar.gz
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Blood
+        run: |
+          gh release download v0.0.22 -R anomalyco/blood -p "$BLOOD" -p SHA256SUMS.txt -D "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          grep " \*\?$BLOOD\$" SHA256SUMS.txt | sha256sum --check
+          mkdir blood
+          tar -xzf "$BLOOD" -C blood
+          dirname "$(find "$PWD/blood" -type f -name blood | head -1)" >> "$GITHUB_PATH"
+      - name: Test and build
+        run: |
+          blood pkg fetch
+          blood check
+          blood test
+          blood build coagulate.main -o coagulate.bin
+          cd site && ../coagulate.bin build --env production
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/build_production
+      - id: deployment
+        uses: actions/deploy-pages@v5

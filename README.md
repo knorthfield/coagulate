@@ -67,6 +67,7 @@ program, build it (`cd site && coagulate build`). `node make-images.mjs` makes i
 `benchmark/` compares Coagulate with Hugo, Zola, Cobalt, Eleventy and Jekyll. It uses the tools that are in `PATH`:
 `blood run benchmark.main -- --pages 2500 --rounds 3`. Add `--write site/data/benchmark.json` to change the numbers on the website.
 
+A push to `main` publishes `site/` on GitHub Pages: https://knorthfield.github.io/coagulate/
 
 ## Licence
 

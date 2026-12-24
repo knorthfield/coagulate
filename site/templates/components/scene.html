@@ -1,3 +1,3 @@
 @props { name: str, alt: str = "" }
 {{-- A dithered picture. main.js animates it; without JavaScript, or with reduced motion, it stays a still image. --}}
-<div {{ attributes.class("scene") }} data-scene="{{ name }}"><img src="/images/{{ name }}.png" alt="{{ alt }}"></div>
+<div {{ attributes.class("scene") }} data-scene="{{ name }}"><img src="{{ site.root }}/images/{{ name }}.png" alt="{{ alt }}"></div>
