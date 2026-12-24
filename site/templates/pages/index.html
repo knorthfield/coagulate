@@ -142,14 +142,12 @@ Built 2426 pages in 449 ms: 0 files written, 0 removed</code></pre>
     </div>
 </x-band>
 
-<x-band id="install" title="install" line="book a transfusion" text="there is nothing to download yet, so you build it from source. you need Blood 0.0.22 (it rejects other types) and Clang 16 or newer.">
-    <pre class="command"><code>git clone {{ site.repository }}
-cd coagulate
-blood pkg fetch
-blood build coagulate.main -o coagulate.bin
-install -m 755 coagulate.bin ~/.local/bin/coagulate
-cd site && coagulate build</code></pre>
-    <p>the last line builds this website. to raise your own, start with <a href="{{ site.repository }}#readme">the README</a>.</p>
+<x-band id="install" title="install" line="book a transfusion" text="one binary, one bite. there are downloads for Linux (x86-64 and arm64) and for macOS on Apple Silicon.">
+    <pre class="command"><code>mkdir -p ~/.local/bin
+curl -fsSL {{ site.repository }}/releases/latest/download/coagulate-linux-x86_64.tar.gz \
+  | tar -xz -C ~/.local/bin coagulate</code></pre>
+    <p>not your type? change <code>linux-x86_64</code> to <code>linux-arm64</code> or <code>macos-arm64</code>. every version is on <a href="{{ site.repository }}/releases">the releases page</a>.</p>
+    <p>to raise your own site, start with <a href="{{ site.repository }}#readme">the README</a>. it also tells you how to build Coagulate from source, if you like to see the blood.</p>
     <p>if a familiar does your work for you (a coding agent, say), point it at <a href="{{ site.root }}/llms.txt">llms.txt</a>, which covers the configuration, the templates and every method.</p>
 </x-band>
 </x-layout>

@@ -10,6 +10,17 @@ expressions as in Blood.
 > pre-alpha, and this tool can change without notice. It publishes the HTML in your Markdown files as it is:
 > use it only with content that you trust.
 
+## Install
+
+```sh
+mkdir -p ~/.local/bin
+curl -fsSL https://github.com/knorthfield/coagulate/releases/latest/download/coagulate-linux-x86_64.tar.gz | tar -xz -C ~/.local/bin coagulate
+```
+
+This is for Linux on x86-64. For other computers, change `linux-x86_64` to `linux-arm64` or `macos-arm64` (Apple Silicon).
+`~/.local/bin` must be in your `PATH`. The Linux binaries need glibc 2.34 or newer (Ubuntu 22.04, Debian 12). All versions, with their checksums, are on the
+[releases page](https://github.com/knorthfield/coagulate/releases). To build it from source, see [Work on it](#work-on-it).
+
 ## Use it
 
 ```sh

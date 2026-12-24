@@ -279,7 +279,13 @@ writes to `source/`), or tell the user.
 
 ## Install
 
-It needs Blood 0.0.22 (https://github.com/anomalyco/blood) and Clang 16 or newer.
+    mkdir -p ~/.local/bin
+    curl -fsSL https://github.com/knorthfield/coagulate/releases/latest/download/coagulate-linux-x86_64.tar.gz | tar -xz -C ~/.local/bin coagulate
+
+This is for Linux on x86-64 (`uname -sm` prints `Linux x86_64`). For Linux on arm64 use `linux-arm64` in the address, and for
+macOS on Apple Silicon use `macos-arm64`. `~/.local/bin` must be in `PATH`. The Linux binaries need glibc 2.34 or newer (Ubuntu 22.04, Debian 12).
+
+For other computers, build it from source with Blood 0.0.22 (https://github.com/anomalyco/blood) and Clang 16 or newer:
 
     git clone https://github.com/knorthfield/coagulate
     cd coagulate
