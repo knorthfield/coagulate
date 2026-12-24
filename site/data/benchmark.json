@@ -1,36 +1,36 @@
 {
     "pages": 2500,
-    "rounds": 3,
+    "rounds": 10,
     "results": [
         {
             "name": "Coagulate",
             "language": "Blood",
-            "seconds": 0.296
+            "seconds": 0.259
         },
         {
             "name": "Zola",
             "language": "Rust",
-            "seconds": 0.391
+            "seconds": 0.412
         },
         {
             "name": "Hugo",
             "language": "Go",
-            "seconds": 1.267
+            "seconds": 1.225
         },
         {
             "name": "Eleventy",
             "language": "JavaScript",
-            "seconds": 1.878
+            "seconds": 2.027
         },
         {
             "name": "Jekyll",
             "language": "Ruby",
-            "seconds": 7.242
+            "seconds": 7.756
         },
         {
             "name": "Cobalt",
             "language": "Rust",
-            "seconds": 7.534
+            "seconds": 8.119
         }
     ]
 }
