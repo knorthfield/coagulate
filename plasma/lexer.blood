@@ -1,0 +1,108 @@
+namespace plasma
+
+@derive(Eq)
+priv enum Token {
+    Name { text: str }
+    Text { text: str }
+    Number { value: i64 }
+    Symbol { text: str }
+    End
+}
+
+/// The place in the template source, and the line for error texts.
+priv struct Cursor {
+    template: str
+    source: str
+    at: u64
+    line: u64
+}
+
+priv fn cursor_error(c: Cursor, message: str) -> Error {
+    Error { template: c.template.clone(), line: c.line, message: message.clone() }
+}
+
+priv fn is_name_start(b: u8) -> bool { (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || b == '_' }
+
+priv fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+priv fn is_space(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' }
+
+priv const LONG_SYMBOLS: [str; 5] = ["==", "!=", "<=", ">=", "//"]
+priv const SYMBOLS: str = "+-*%~<>=|.,:()[]{}"
+
+/// Read a quoted string that starts at the cursor.
+priv fn read_text(mut c: Cursor) -> str fails { Error } {
+    let quote = c.source.byte(c.at)
+    let text = ""
+    c.at += 1
+    let from = c.at
+    while c.at < c.source.len() {
+        let b = c.source.byte(c.at)
+        if b == quote {
+            text.push(c.source[from..c.at])
+            c.at += 1
+            return text
+        }
+        if b == '\n' { c.line += 1 }
+        if b == '\\' {
+            text.push(c.source[from..c.at])
+            if c.at + 1 >= c.source.len() { break }
+            let escaped = c.source.byte(c.at + 1)
+            if escaped == 'n' { text.push("\n") } else if escaped == 't' { text.push("\t") } else if escaped == '\\' || escaped == '\'' || escaped == '"' {
+                text.push(c.source[c.at + 1..c.at + 2])
+            } else { fail cursor_error(c, "unknown escape in a string") }
+            c.at += 2
+            from = c.at
+        } else { c.at += 1 }
+    }
+    fail cursor_error(c, "string has no end")
+}
+
+/// Read the tokens of one tag, up to and including `close` ("%}" or "}}"). Sets `trim_after` when the
+/// tag ends with "-".
+priv fn read_tag(mut c: Cursor, close: str, mut trim_after: bool) -> Vec<Token> fails { Error } {
+    let start_line = c.line
+    let tokens: Vec<Token> = []
+    let depth: u64 = 0
+    trim_after = false
+    while c.at < c.source.len() {
+        let b = c.source.byte(c.at)
+        if depth == 0 && std.text.matches_at(c.source, c.at, close) {
+            c.at += 2
+            return tokens
+        }
+        if depth == 0 && b == '-' && std.text.matches_at(c.source, c.at + 1, close) {
+            c.at += 3
+            trim_after = true
+            return tokens
+        }
+        if is_space(b) {
+            if b == '\n' { c.line += 1 }
+            c.at += 1
+        } else if b == '"' || b == '\'' {
+            tokens.push(.Text(read_text(mut c)?))
+        } else if is_name_start(b) {
+            let from = c.at
+            while c.at < c.source.len() && (is_name_start(c.source.byte(c.at)) || is_digit(c.source.byte(c.at))) { c.at += 1 }
+            tokens.push(.Name(c.source[from..c.at].clone()))
+        } else if is_digit(b) {
+            let from = c.at
+            while c.at < c.source.len() && is_digit(c.source.byte(c.at)) { c.at += 1 }
+            let value = std.text.parse_i64(c.source[from..c.at]) catch { _ => fail cursor_error(c, "number is too large") }
+            tokens.push(.Number(value))
+        } else {
+            let length: u64 = 0
+            for symbol in LONG_SYMBOLS {
+                if std.text.matches_at(c.source, c.at, symbol) { length = 2 }
+            }
+            if length == 0 && b < 128 && SYMBOLS.contains(c.source[c.at..c.at + 1]) { length = 1 }
+            if length == 0 { fail cursor_error(c, "unexpected character in a tag") }
+            if b == '(' || b == '[' || b == '{' { depth += 1 }
+            if (b == ')' || b == ']' || b == '}') && depth > 0 { depth -= 1 }
+            tokens.push(.Symbol(c.source[c.at..c.at + length].clone()))
+            c.at += length
+        }
+    }
+    c.line = start_line
+    fail cursor_error(c, "tag has no end: expected $close")
+}

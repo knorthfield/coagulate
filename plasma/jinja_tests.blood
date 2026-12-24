@@ -1,0 +1,189 @@
+// Written by tools/make-jinja-tests.py. Do not edit: change the cases there.
+namespace plasma
+
+priv const DATA: str = r#"{"site": {"name": "Tom & Jerry's", "office": {"town": "Harrogate"}, "topics": {"skills": {"href": "/s/", "text": "Skills"}}}, "page": {"title": "A \"quoted\" <b>title</b>", "draft": false, "count": 7, "none": null, "date": "2026-02-01"}, "items": ["one", "two", "three", "four", "five"], "empty": [], "people": [{"name": "Ann", "topic": "skills", "role": "Lead", "star": true}, {"name": "Bob", "topic": "quotes"}, {"name": "Cat", "topic": "skills", "role": "", "star": false}]}"#
+
+/// Render `source` with the shared partials and data.
+fn render_case(source: str) -> str fails { Error, std.json.Bad } {
+    let templates = Templates.new()
+    templates.add(parse(r#"ui.html"#, r#"{% macro icon(name, class="") %}<svg class="{{ class }}">{% include "icons/" ~ name %}</svg>{% endmacro %}
+{% macro button(href, color="stone") %}{% set colors = {"purple": "bg-purple", "stone": "bg-stone"} %}<a href="{{ href }}" class="{{ colors[color] | default("bg-none") }}">{{ caller() }}{{ icon("star", class="size-5") }}</a>{% endmacro %}
+{% macro site_name() %}{{ site.name }}{% endmacro %}
+{% macro maybe() %}[{% if caller %}{{ caller() }}{% endif %}]{% endmacro %}"#)?)
+    templates.add(parse(r#"icons/star"#, r#"<path/>
+"#)?)
+    templates.add(parse(r#"base.html"#, r#"{% block banner %}{% endblock %}<h1>{% block title %}Base{% endblock %}</h1>{% if has_nav %}NAV{% else %}none{% endif %}
+{% block body %}<p>{% block inner %}inner{% endblock %}</p>{% endblock %}
+"#)?)
+    templates.add(parse(r#"part.html"#, r#"{{ who }}{{ i }}
+"#)?)
+    templates.add(parse(r#"middle.html"#, r#"{% extends 'base.html' %}{% block title %}Middle{% endblock %}{% block body %}<main>{% block content %}{% endblock %}</main>{% endblock %}"#)?)
+    templates.add(parse("case.html", source)?)
+    templates.render("case.html", Value.from_json(std.json.Value.parse(DATA)?))?
+}
+
+test "jinja: text and escapes" {
+    assert render_case(r#"Hi {{ site.name }} {{ page.title }} £ é"#)? == r#"Hi Tom &amp; Jerry&#39;s A &#34;quoted&#34; &lt;b&gt;title&lt;/b&gt; £ é"#
+}
+
+test "jinja: a last new line is removed" {
+    assert render_case(r#"a
+
+b
+
+"#)? == r#"a
+
+b
+"#
+}
+
+test "jinja: literals" {
+    assert render_case(r#"{{ 1 }} {{ 'a' }} {{ "b'c" }} {{ 'x\ny' }} {{ true }} {{ none is defined }}"#)? == r#"1 a b&#39;c x
+y True True"#
+}
+
+test "jinja: members and subscripts" {
+    assert render_case(r#"{{ site['office']['town'] }} {{ site.topics[people[0].topic].href }} {{ items[0] }} {{ items[-1] }}"#)? == r#"Harrogate /s/ one five"#
+}
+
+test "jinja: arithmetic" {
+    assert render_case(r#"{{ 1 + 2 * 3 }} {{ (1 + 2) * 3 }} {{ 7 // 2 }} {{ -7 // 2 }} {{ -7 % 3 }} {{ 10 - 4 - 3 }}"#)? == r#"7 9 3 -4 2 3"#
+}
+
+test "jinja: join with a tilde" {
+    assert render_case(r#"{{ 'n' ~ 1 ~ site.name }} {{ page.title ~ ('<i>'|safe) }}"#)? == r#"n1Tom &amp; Jerry&#39;s A &#34;quoted&#34; &lt;b&gt;title&lt;/b&gt;<i>"#
+}
+
+test "jinja: comparison" {
+    assert render_case(r#"{{ 1 < 2 }} {{ 2 <= 1 }} {{ 'a' == 'a' }} {{ 'a' != 'b' }} {{ 3 >= 3 }} {{ 'b' > 'a' }} {{ [1, 'a'] == [1, 'a'] }}"#)? == r#"True False True True True True True"#
+}
+
+test "jinja: logic" {
+    assert render_case(r#"{{ true and false }} {{ '' or 'x' }} {{ not true }} {{ 'a' and 'b' }} {{ not false and true }}"#)? == r#"False x False b True"#
+}
+
+test "jinja: in" {
+    assert render_case(r#"{{ 'one' in items }} {{ 'x' not in items }} {{ 'office' in site }} {{ 'err' in 'Jerry' }}"#)? == r#"True True True True"#
+}
+
+test "jinja: choice" {
+    assert render_case(r#"{{ 'y' if page.count > 5 else 'n' }}{{ 'only' if false }}{{ 'a' if false else 'b' if false else 'c' }}"#)? == r#"yc"#
+}
+
+test "jinja: if" {
+    assert render_case(r#"{% if page.draft %}a{% elif page.count == 7 %}b{% else %}c{% endif %}{% if empty %}x{% else %}y{% endif %}{% if page.missing %}m{% endif %}"#)? == r#"by"#
+}
+
+test "jinja: for" {
+    assert render_case(r#"{% for x in items %}{{ loop.index }}/{{ loop.length }}{{ x }}{% if not loop.last %},{% endif %}{% endfor %}"#)? == r#"1/5one,2/5two,3/5three,4/5four,5/5five"#
+}
+
+test "jinja: for with first" {
+    assert render_case(r#"{% for x in items %}{% if loop.first %}>{% endif %}{{ loop.index0 * 120 }} {% endfor %}"#)? == r#">0 120 240 360 480 "#
+}
+
+test "jinja: for with parts" {
+    assert render_case(r#"{% for href, label in [['/', 'Home'], ['/a/', 'A']] %}{{ href }}={{ label }};{% endfor %}"#)? == r#"/=Home;/a/=A;"#
+}
+
+test "jinja: nested for" {
+    assert render_case(r#"{% for row in items | batch(2) %}({% for x in row %}{{ x }}{{ loop.index }}{% endfor %}){{ loop.index }}{% endfor %}"#)? == r#"(one1two2)1(three1four2)2(five1)3"#
+}
+
+test "jinja: a set in a loop stays in the loop" {
+    assert render_case(r#"{% set x = 1 %}{% for i in items %}{% set x = 2 %}{% endfor %}{{ x }}"#)? == r#"1"#
+}
+
+test "jinja: a set in an if stays" {
+    assert render_case(r#"{% set x = 1 %}{% if true %}{% set x = 2 %}{% endif %}{{ x }}"#)? == r#"2"#
+}
+
+test "jinja: slice" {
+    assert render_case(r#"{{ items[:2] | join('-') }} {{ items[3:] | join('-') }} {{ items[1:3] | join }} {{ items[-2:] | join(' ') }} {{ items[4:2] | length }}"#)? == r#"one-two four-five twothree four five 0"#
+}
+
+test "jinja: default" {
+    assert render_case(r#"{{ page.missing | default('d') }}{{ '' | default('e') }}{{ '' | default('f', true) }}{{ colour | default('g') }}"#)? == r#"dfg"#
+}
+
+test "jinja: defined" {
+    assert render_case(r#"{{ page.title is defined }} {{ page.missing is defined }} {{ page.missing is not defined }}"#)? == r#"True False True"#
+}
+
+test "jinja: text filters" {
+    assert render_case(r#"{{ ' a ' | trim }}|{{ 'dla-piper & co' | replace('-', ' ') | title }}|{{ 'pURPLE one' | capitalize }}|{{ 'pré' | title }}"#)? == r#"a|Dla Piper &amp; Co|Purple one|Pré"#
+}
+
+test "jinja: length" {
+    assert render_case(r#"{{ items | length }} {{ 'é£a' | length }} {{ site | length }}"#)? == r#"5 3 3"#
+}
+
+test "jinja: join escapes" {
+    assert render_case(r#"{{ ['a&b', '<i>'] | join(' & ') }} {{ ['a&b', '<i>' | safe] | join(' & ') }}"#)? == r#"a&amp;b &amp; &lt;i&gt; a&amp;b &amp; <i>"#
+}
+
+test "jinja: first" {
+    assert render_case(r#"{{ items | first }} {{ (people | first).name }}"#)? == r#"one Ann"#
+}
+
+test "jinja: selectattr" {
+    assert render_case(r#"{% for p in people | selectattr('topic', 'equalto', 'skills') %}{{ p.name }}{% endfor %} {{ (people | selectattr('name', 'equalto', 'Bob') | first).topic }} {{ people | selectattr('star') | list | length }}"#)? == r#"AnnCat quotes 1"#
+}
+
+test "jinja: striptags" {
+    assert render_case(r#"{{ '<p>Tom &amp; <b>Jerry</b>
+  &lt;x&gt; <!-- no --> it&#39;s</p>' | striptags }}"#)? == r#"Tom &amp; Jerry &lt;x&gt; it&#39;s"#
+}
+
+test "jinja: safe" {
+    assert render_case(r#"{{ '<b>&amp;</b>' | safe }}"#)? == r#"<b>&amp;</b>"#
+}
+
+test "jinja: tojson" {
+    assert render_case(r#"{{ {'@type': 'Person', 'name': page.title, 'list': [1, true, none], 'url': 'https://x/' ~ 'y'} | tojson }}{{ 'a\n\\é\'' | tojson }}"#)? == r#"{"@type": "Person", "name": "A \"quoted\" \u003cb\u003etitle\u003c/b\u003e", "list": [1, true, null], "url": "https://x/y"}"a\n\\é\u0027""#
+}
+
+test "jinja: date" {
+    assert render_case(r#"{{ page.date | date('D jS F Y') }} {{ page.date | date('Y-m-d') }} {{ '2024-02-29' | date('c') }} {{ '2025-06-22' | date('D jS') }} {{ '2025-06-13' | date('D jS') }} {{ '2025-06-23' | date('jS') }}"#)? == r#"Sun 1st February 2026 2026-02-01 2024-02-29T00:00:00+00:00 Sun 22nd Fri 13th 23rd"#
+}
+
+test "jinja: comments and white space" {
+    assert render_case(r#"a {#- x {{ y }} -#} b {%- if true -%} c {%- endif %} d
+{{- 1 -}}
+ e {# z #} f"#)? == r#"abc d1e  f"#
+}
+
+test "jinja: braces that are not tags" {
+    assert render_case(r#"x-data="{ a: { b: 1 } }" { {x} } {"#)? == r#"x-data="{ a: { b: 1 } }" { {x} } {"#
+}
+
+test "jinja: a brace in a tag" {
+    assert render_case(r#"{{ {'a': {'b': 'c'}}['a']['b'] }}{{ '}}' }}"#)? == r#"c}}"#
+}
+
+test "jinja: macros" {
+    assert render_case(r#"{% from 'ui.html' import button, icon, site_name, maybe %}{% call button(href='/a?b&c', color='purple') %}Go &rarr; {{ page.count }}{% endcall %}{{ icon('star') }}{{ site_name() }}{% call button('/x', 'odd') %}{% endcall %}{{ maybe() }}{% call maybe() %}{% call maybe() %}in{% endcall %}{% endcall %}"#)? == r#"<a href="/a?b&amp;c" class="bg-purple">Go &rarr; 7<svg class="size-5"><path/></svg></a><svg class=""><path/></svg>Tom &amp; Jerry&#39;s<a href="/x" class="bg-none"><svg class="size-5"><path/></svg></a>[][[in]]"#
+}
+
+test "jinja: a local macro" {
+    assert render_case(r#"{% macro twice(x) %}{{ x }}{{ x }}{% endmacro %}{{ twice('<') }}{{ twice(twice('a')) }}"#)? == r#"&lt;&lt;aaaa"#
+}
+
+test "jinja: include sees local names" {
+    assert render_case(r#"{% set who = 'me' %}{% for i in [1, 2] %}{% include 'part.html' %}{% endfor %}"#)? == r#"me1me2"#
+}
+
+test "jinja: extends" {
+    assert render_case(r#"{% extends 'base.html' %}{% set has_nav = true %}ignored{% block title %}Child {{ page.count }}{% endblock %}"#)? == r#"<h1>Child 7</h1>NAV
+<p>inner</p>"#
+}
+
+test "jinja: extends with a nested block" {
+    assert render_case(r#"{% extends 'base.html' %}{% block inner %}new{% endblock %}{% block banner %}B{% endblock %}"#)? == r#"B<h1>Base</h1>none
+<p>new</p>"#
+}
+
+test "jinja: extends two times" {
+    assert render_case(r#"{% extends 'middle.html' %}{% block content %}deep{% endblock %}"#)? == r#"<h1>Middle</h1>none
+<main>deep</main>"#
+}

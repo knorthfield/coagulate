@@ -1,0 +1,6 @@
+/// `plasma`: a strict subset of Jinja2 templates. Pure Blood: no files, no network.
+Package {
+    name: "plasma"
+    version: "0.1.0"
+    caps: []
+}

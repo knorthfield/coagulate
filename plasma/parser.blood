@@ -1,0 +1,429 @@
+namespace plasma
+
+priv struct Parser {
+    cursor: Cursor
+    tokens: Vec<Token>
+    next: u64
+    blocks: Map<str, Vec<Node>>
+    macros: Vec<Macro>
+    imports: Vec<Import>
+    parent: Option<str>
+    /// Remove the white space at the start of the text that comes next.
+    trim_next: bool
+}
+
+priv fn Parser.error(p: Parser, message: str) -> Error { cursor_error(p.cursor, message) }
+
+priv fn Parser.peek(p: Parser) -> Token {
+    if p.next < p.tokens.len() { p.tokens[p.next].clone() } else { .End }
+}
+
+priv fn Parser.at_symbol(p: Parser, text: str) -> bool {
+    p.next < p.tokens.len() && (p.tokens[p.next] is .Symbol(s)) && s == text
+}
+
+priv fn Parser.at_word(p: Parser, text: str) -> bool {
+    p.next < p.tokens.len() && (p.tokens[p.next] is .Name(s)) && s == text
+}
+
+priv fn Parser.take_symbol(mut p: Parser, text: str) -> bool {
+    let found = p.at_symbol(text)
+    if found { p.next += 1 }
+    found
+}
+
+priv fn Parser.take_word(mut p: Parser, text: str) -> bool {
+    let found = p.at_word(text)
+    if found { p.next += 1 }
+    found
+}
+
+priv fn Parser.expect_symbol(mut p: Parser, text: str) fails { Error } {
+    if !p.take_symbol(text) { fail p.error("expected \"$text\"") }
+}
+
+priv fn Parser.expect_word(mut p: Parser, text: str) fails { Error } {
+    if !p.take_word(text) { fail p.error("expected \"$text\"") }
+}
+
+priv fn Parser.expect_name(mut p: Parser) -> str fails { Error } {
+    let .Name(text) = p.peek() else { fail p.error("expected a name") }
+    p.next += 1
+    text
+}
+
+priv fn Parser.expect_text(mut p: Parser) -> str fails { Error } {
+    let .Text(text) = p.peek() else { fail p.error("expected a string in quotes") }
+    p.next += 1
+    text
+}
+
+priv fn Parser.expect_end(p: Parser) fails { Error } {
+    if p.next < p.tokens.len() { fail p.error("unexpected text at the end of the tag") }
+}
+
+priv fn pair(op: Binary, move left: Expression, move right: Expression) -> Expression {
+    Expression.Pair { op, left: Box.new(move left), right: Box.new(move right) }
+}
+
+priv fn parse_expression(mut p: Parser) -> Expression fails { Error } {
+    let value = parse_or(mut p)?
+    while p.take_word("if") {
+        let condition = parse_or(mut p)?
+        let no: Option<Box<Expression>> = .None
+        if p.take_word("else") { no = .Some(Box.new(parse_expression(mut p)?)) }
+        value = Expression.Choice { condition: Box.new(move condition), yes: Box.new(move value), no }
+    }
+    value
+}
+
+priv fn parse_or(mut p: Parser) -> Expression fails { Error } {
+    let left = parse_and(mut p)?
+    while p.take_word("or") { left = pair(.Or, move left, parse_and(mut p)?) }
+    left
+}
+
+priv fn parse_and(mut p: Parser) -> Expression fails { Error } {
+    let left = parse_not(mut p)?
+    while p.take_word("and") { left = pair(.And, move left, parse_not(mut p)?) }
+    left
+}
+
+priv fn parse_not(mut p: Parser) -> Expression fails { Error } {
+    if p.take_word("not") { return Expression.Not(Box.new(parse_not(mut p)?)) }
+    parse_comparison(mut p)?
+}
+
+priv fn parse_comparison(mut p: Parser) -> Expression fails { Error } {
+    let left = parse_sum(mut p)?
+    while true {
+        if p.take_symbol("==") { left = pair(.Equal, move left, parse_sum(mut p)?) }
+        else if p.take_symbol("!=") { left = pair(.NotEqual, move left, parse_sum(mut p)?) }
+        else if p.take_symbol("<=") { left = pair(.LessOrEqual, move left, parse_sum(mut p)?) }
+        else if p.take_symbol(">=") { left = pair(.GreaterOrEqual, move left, parse_sum(mut p)?) }
+        else if p.take_symbol("<") { left = pair(.Less, move left, parse_sum(mut p)?) }
+        else if p.take_symbol(">") { left = pair(.Greater, move left, parse_sum(mut p)?) }
+        else if p.take_word("in") { left = pair(.In, move left, parse_sum(mut p)?) }
+        else if p.at_word("not") {
+            p.next += 1
+            p.expect_word("in")?
+            left = Expression.Not(Box.new(pair(.In, move left, parse_sum(mut p)?)))
+        }
+        else { break }
+    }
+    left
+}
+
+priv fn parse_sum(mut p: Parser) -> Expression fails { Error } {
+    let left = parse_join(mut p)?
+    while true {
+        if p.take_symbol("+") { left = pair(.Add, move left, parse_join(mut p)?) }
+        else if p.take_symbol("-") { left = pair(.Subtract, move left, parse_join(mut p)?) }
+        else { break }
+    }
+    left
+}
+
+priv fn parse_join(mut p: Parser) -> Expression fails { Error } {
+    let left = parse_product(mut p)?
+    while p.take_symbol("~") { left = pair(.Join, move left, parse_product(mut p)?) }
+    left
+}
+
+priv fn parse_product(mut p: Parser) -> Expression fails { Error } {
+    let left = parse_unary(mut p)?
+    while true {
+        if p.take_symbol("*") { left = pair(.Multiply, move left, parse_unary(mut p)?) }
+        else if p.take_symbol("//") { left = pair(.Divide, move left, parse_unary(mut p)?) }
+        else if p.take_symbol("%") { left = pair(.Remainder, move left, parse_unary(mut p)?) }
+        else { break }
+    }
+    left
+}
+
+priv fn parse_unary(mut p: Parser) -> Expression fails { Error } {
+    if p.take_symbol("-") { return Expression.Negative(Box.new(parse_unary(mut p)?)) }
+    let value = parse_postfix(mut p)?
+    while true {
+        if p.take_symbol("|") {
+            let name = p.expect_name()?
+            let arguments: Vec<Argument> = []
+            if p.take_symbol("(") { arguments = parse_arguments(mut p)? }
+            if !is_filter(name) { fail p.error("unknown filter \"$name\"") }
+            value = Expression.Filter { base: Box.new(move value), name, arguments }
+        } else if p.take_word("is") {
+            let negated = p.take_word("not")
+            p.expect_word("defined")?
+            value = Expression.Defined(Box.new(move value))
+            if negated { value = Expression.Not(Box.new(move value)) }
+        } else { break }
+    }
+    value
+}
+
+priv fn parse_postfix(mut p: Parser) -> Expression fails { Error } {
+    let value = parse_primary(mut p)?
+    while true {
+        if p.take_symbol(".") {
+            value = Expression.Member { base: Box.new(move value), name: p.expect_name()? }
+        } else if p.take_symbol("[") {
+            value = parse_subscript(mut p, move value)?
+        } else if p.at_symbol("(") {
+            let .Name(name) = value else { fail p.error("only a macro can be called") }
+            p.next += 1
+            value = Expression.Call { name: name.clone(), arguments: parse_arguments(mut p)? }
+        } else { break }
+    }
+    value
+}
+
+/// The rest of `base[key]`, `base[from:to]`, after the "[".
+priv fn parse_subscript(mut p: Parser, move base: Expression) -> Expression fails { Error } {
+    let from: Option<Box<Expression>> = .None
+    if !p.at_symbol(":") {
+        let key = parse_expression(mut p)?
+        if p.take_symbol("]") { return Expression.Index { base: Box.new(move base), key: Box.new(move key) } }
+        from = .Some(Box.new(move key))
+    }
+    p.expect_symbol(":")?
+    let to: Option<Box<Expression>> = .None
+    if !p.at_symbol("]") { to = .Some(Box.new(parse_expression(mut p)?)) }
+    p.expect_symbol("]")?
+    Expression.Slice { base: Box.new(move base), from, to }
+}
+
+/// The arguments of a call, after the "(".
+priv fn parse_arguments(mut p: Parser) -> Vec<Argument> fails { Error } {
+    let arguments: Vec<Argument> = []
+    while !p.take_symbol(")") {
+        if !arguments.is_empty() {
+            p.expect_symbol(",")?
+            if p.take_symbol(")") { break }
+        }
+        let name = ""
+        if p.next + 1 < p.tokens.len() && (p.tokens[p.next] is .Name(word)) && (p.tokens[p.next + 1] is .Symbol(s)) && s == "=" {
+            name = word.clone()
+            p.next += 2
+        }
+        arguments.push(Argument { name, value: parse_expression(mut p)? })
+    }
+    arguments
+}
+
+priv fn parse_primary(mut p: Parser) -> Expression fails { Error } {
+    match p.peek() {
+        .Text(text) => { p.next += 1; Expression.Literal(Value.Str(text)) }
+        .Number(value) => { p.next += 1; Expression.Literal(Value.Int(value)) }
+        .Name(name) => {
+            p.next += 1
+            if name == "true" || name == "True" { Expression.Literal(Value.Bool(true)) }
+            else if name == "false" || name == "False" { Expression.Literal(Value.Bool(false)) }
+            else if name == "none" || name == "None" { Expression.Literal(Value.Null) }
+            else { Expression.Name(name) }
+        }
+        .Symbol(symbol) => {
+            p.next += 1
+            if symbol == "(" {
+                let value = parse_expression(mut p)?
+                p.expect_symbol(")")?
+                value
+            } else if symbol == "[" {
+                let items: Vec<Expression> = []
+                while !p.take_symbol("]") {
+                    if !items.is_empty() {
+                        p.expect_symbol(",")?
+                        if p.take_symbol("]") { break }
+                    }
+                    items.push(parse_expression(mut p)?)
+                }
+                Expression.List(items)
+            } else if symbol == "{" {
+                let keys: Vec<str> = []
+                let values: Vec<Expression> = []
+                while !p.take_symbol("}") {
+                    if !keys.is_empty() {
+                        p.expect_symbol(",")?
+                        if p.take_symbol("}") { break }
+                    }
+                    keys.push(p.expect_text()?)
+                    p.expect_symbol(":")?
+                    values.push(parse_expression(mut p)?)
+                }
+                Expression.Dict { keys, values }
+            } else { fail p.error("unexpected \"$symbol\"") }
+        }
+        .End => fail p.error("expected a value"),
+    }
+}
+
+/// Read nodes until one of the `ends` tags, which stays in `p.tokens`. An empty `ends` reads the whole template.
+priv fn parse_nodes(mut p: Parser, ends: [str]) -> Vec<Node> fails { Error } {
+    let nodes: Vec<Node> = []
+    let opened_at = p.cursor.line
+    while true {
+        let start = p.cursor.at
+        let text_end = next_tag(p.cursor.source, start)
+        let text = p.cursor.source[start..text_end].clone()
+        let has_tag = text_end < p.cursor.source.len()
+        let line = p.cursor.line
+        p.cursor.line += std.text.count(text, "\n")
+        if p.trim_next { text = text.trim_start() }
+        p.trim_next = false
+        let kind: u8 = if has_tag { p.cursor.source.byte(text_end + 1) } else { 0 }
+        let content = text_end + 2
+        if has_tag && content < p.cursor.source.len() && p.cursor.source.byte(content) == '-' {
+            text = text.trim_end()
+            content += 1
+        }
+        if !has_tag && text.ends_with("\n") { text = text[0..text.len() - 1].clone() }
+        if !text.is_empty() { nodes.push(Node { line, kind: .Text(text) }) }
+        if !has_tag {
+            p.cursor.at = text_end
+            if ends.len() > 0 {
+                p.cursor.line = opened_at
+                fail p.error("tag has no end: expected ${ends[ends.len() - 1]}")
+            }
+            return nodes
+        }
+        p.cursor.at = content
+        if kind == '#' {
+            let end = p.cursor.source.find_from("#}", content) catch { _ => fail p.error("comment has no end") }
+            p.cursor.line += std.text.count(p.cursor.source[content..end], "\n")
+            p.trim_next = end > content && p.cursor.source.byte(end - 1) == '-'
+            p.cursor.at = end + 2
+        } else {
+            let tag_line = p.cursor.line
+            let trim = false
+            p.tokens = read_tag(mut p.cursor, if kind == '%' { "%}" } else { "}}" }, mut trim)?
+            p.trim_next = trim
+            p.next = 0
+            if kind == '%' {
+                for end in ends {
+                    if p.at_word(end) { return nodes }
+                }
+                let after = p.cursor.line
+                let node = parse_statement(mut p, tag_line)?
+                if node is .Some(_) { nodes.push(node.unwrap_or(Node { line: after, kind: .Text("") })) }
+            } else {
+                let value = parse_expression(mut p)?
+                p.expect_end()?
+                nodes.push(Node { line: tag_line, kind: .Output(value) })
+            }
+        }
+    }
+    nodes
+}
+
+/// The place of the next "{{", "{%" or "{#", or the end of `source`.
+priv fn next_tag(source: str, from: u64) -> u64 {
+    let at = from
+    while at < source.len() {
+        let open = source.find_from("{", at) ?? source.len()
+        if open + 1 >= source.len() { return source.len() }
+        let b = source.byte(open + 1)
+        if b == '{' || b == '%' || b == '#' { return open }
+        at = open + 1
+    }
+    source.len()
+}
+
+priv fn parse_statement(mut p: Parser, line: u64) -> Option<Node> fails { Error } {
+    let word = p.expect_name()?
+    if word == "if" {
+        let branches: Vec<Branch> = []
+        let otherwise: Vec<Node> = []
+        while true {
+            let condition = parse_expression(mut p)?
+            p.expect_end()?
+            let body = parse_nodes(mut p, ["elif", "else", "endif"])?
+            branches.push(Branch { condition, body })
+            if p.take_word("elif") { continue }
+            if p.take_word("else") {
+                p.expect_end()?
+                otherwise = parse_nodes(mut p, ["endif"])?
+            }
+            break
+        }
+        return .Some(Node { line, kind: .If { branches, otherwise } })
+    }
+    if word == "for" {
+        let names: Vec<str> = [p.expect_name()?]
+        while p.take_symbol(",") { names.push(p.expect_name()?) }
+        p.expect_word("in")?
+        let items = parse_expression(mut p)?
+        p.expect_end()?
+        let body = parse_nodes(mut p, ["endfor"])?
+        return .Some(Node { line, kind: .For { names, items, body } })
+    }
+    if word == "set" {
+        let name = p.expect_name()?
+        p.expect_symbol("=")?
+        let value = parse_expression(mut p)?
+        p.expect_end()?
+        return .Some(Node { line, kind: .Set { name, value } })
+    }
+    if word == "block" {
+        let name = p.expect_name()?
+        p.expect_end()?
+        if p.blocks.contains_str(name) { fail p.error("block \"$name\" is defined two times") }
+        let body = parse_nodes(mut p, ["endblock"])?
+        p.blocks.insert(name.clone(), move body)
+        return .Some(Node { line, kind: .Block(name) })
+    }
+    if word == "include" {
+        let template = parse_expression(mut p)?
+        p.expect_end()?
+        return .Some(Node { line, kind: .Include(template) })
+    }
+    if word == "call" {
+        let name = p.expect_name()?
+        p.expect_symbol("(")?
+        let arguments = parse_arguments(mut p)?
+        p.expect_end()?
+        let body = parse_nodes(mut p, ["endcall"])?
+        return .Some(Node { line, kind: .Call { name, arguments, body } })
+    }
+    if word == "macro" {
+        let name = p.expect_name()?
+        p.expect_symbol("(")?
+        let parameters: Vec<Parameter> = []
+        while !p.take_symbol(")") {
+            if !parameters.is_empty() { p.expect_symbol(",")? }
+            let parameter = p.expect_name()?
+            let default: Option<Expression> = .None
+            if p.take_symbol("=") { default = .Some(parse_expression(mut p)?) }
+            parameters.push(Parameter { name: parameter, default })
+        }
+        p.expect_end()?
+        let body = parse_nodes(mut p, ["endmacro"])?
+        p.macros.push(Macro { name, parameters, body })
+        return .None
+    }
+    if word == "from" {
+        let from = p.expect_text()?
+        p.expect_word("import")?
+        while true {
+            p.imports.push(Import { from: from.clone(), name: p.expect_name()? })
+            if !p.take_symbol(",") { break }
+        }
+        p.expect_end()?
+        return .None
+    }
+    if word == "extends" {
+        p.parent = .Some(p.expect_text()?)
+        p.expect_end()?
+        return .None
+    }
+    fail p.error("unknown tag \"$word\"")
+}
+
+/// Parse the template `source`. `name` is the name that other templates use, and that errors show.
+pub fn parse(name: str, source: str) -> Template fails { Error } {
+    let p = Parser {
+        cursor: Cursor { template: name.clone(), source: source.clone(), at: 0, line: 1 },
+        tokens: [], next: 0, blocks: Map.new(), macros: [], imports: [], parent: .None, trim_next: false,
+    }
+    let nodes = parse_nodes(mut p, [])?
+    let Parser { blocks, macros, imports, parent, .. } = move p
+    Template { name: name.clone(), parent, nodes, blocks, macros, imports }
+}

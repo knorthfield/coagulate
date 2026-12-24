@@ -1,0 +1,11 @@
+namespace plasma
+
+/// Why a template did not parse or render, and where.
+@derive(Eq)
+pub struct Error {
+    pub template: str
+    pub line: u64
+    pub message: str
+}
+
+pub fn Error.to_text(e: Error) -> str { "${e.template}:${e.line}: ${e.message}" }

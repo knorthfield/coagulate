@@ -1,0 +1,170 @@
+namespace plasma
+
+/// Collect the parts of a path such as `site.head_office.town`. False when the expression is not a path.
+priv fn path_parts(expression: Expression, mut parts: Vec<str>) -> bool {
+    if expression is .Name(name) {
+        parts.push(name.clone())
+        return true
+    }
+    if expression is .Member { base, name } {
+        if !path_parts(base.get(), mut parts) { return false }
+        parts.push(name.clone())
+        return true
+    }
+    false
+}
+
+/// Copy the value at the end of a path, and nothing else on the way.
+priv fn copy_at(value: Value, parts: [str]) -> Option<Value> {
+    if parts.len() == 0 { return .Some(value.clone()) }
+    if value.get_view(parts[0]) is .Some(member) { return copy_at(member, parts[1..parts.len()]) }
+    .None
+}
+
+/// The value of a path. `.None` when the expression is not a path, or when a part does not exist.
+priv fn find_path(globals: Value, state: State, expression: Expression) -> Option<Value> {
+    let parts: Vec<str> = []
+    if !path_parts(expression, mut parts) { return .None }
+    if find_local(state, parts[0]) is .Some(local) { return copy_at(local, parts[1..parts.len()]) }
+    copy_at(globals, parts.view_of())
+}
+
+priv fn evaluate(t: Templates, here: Template, globals: Value, mut state: State, expression: Expression) -> Value fails { Error } {
+    if find_path(globals, state, expression) is .Some(found) { return found }
+    match expression {
+        .Literal(value) => value.clone(),
+        .Name(name) => Value.Undefined(name.clone()),
+        .Member { base, name } => {
+            let owner = evaluate(t, here, globals, mut state, base.get())?
+            if owner is .Undefined(missing) { fail at(here, state, Problem { message: "\"$missing\" has no value, thus no \"$name\"" }) }
+            match owner.get_view(name) {
+                .Some(member) => member.to_owned(),
+                .None => Value.Undefined(name.clone()),
+            }
+        }
+        .Index { base, key } => {
+            let owner = evaluate(t, here, globals, mut state, base.get())?
+            let wanted = evaluate(t, here, globals, mut state, key.get())?
+            if owner is .Undefined(missing) { fail at(here, state, Problem { message: "\"$missing\" has no value" }) }
+            if (owner is .List(items)) && (wanted is .Int(n)) {
+                let i = if n < 0 { n + items.len().to_i64() } else { n }
+                return if i >= 0 && i.to_u64() < items.len() { items[i.to_u64()].clone() } else { Value.Undefined("item $n") }
+            }
+            let text = wanted.text_of() ?? ""
+            match owner.get_view(text) {
+                .Some(member) => member.to_owned(),
+                .None => Value.Undefined(text),
+            }
+        }
+        .Slice { base, from, to } => {
+            let owner = evaluate(t, here, globals, mut state, base.get())?
+            let .List(items) = owner else { fail at(here, state, problem("only a list can have a slice")) }
+            let start: u64 = 0
+            let end = items.len()
+            if from is .Some(e) { start = slice_place(here, state, evaluate(t, here, globals, mut state, e.get())?, items.len())? }
+            if to is .Some(e) { end = slice_place(here, state, evaluate(t, here, globals, mut state, e.get())?, items.len())? }
+            if start < end { Value.List(items.slice(start, end)) } else { Value.List([]) }
+        }
+        .List(items) => {
+            let values: Vec<Value> = []
+            for item in items { values.push(evaluate(t, here, globals, mut state, item)?) }
+            Value.List(values)
+        }
+        .Dict { keys, values } => {
+            let members: Vec<Value> = []
+            for value in values { members.push(evaluate(t, here, globals, mut state, value)?) }
+            Value.Dict { keys: keys.clone(), values: members }
+        }
+        .Not(value) => Value.Bool(!evaluate(t, here, globals, mut state, value.get())?.is_true()),
+        .Negative(value) => {
+            let .Int(n) = evaluate(t, here, globals, mut state, value.get())? else { fail at(here, state, problem("\"-\" needs a number")) }
+            Value.Int(-n)
+        }
+        .Defined(value) => Value.Bool(!(evaluate(t, here, globals, mut state, value.get())? is .Undefined(_))),
+        .Choice { condition, yes, no } => {
+            if evaluate(t, here, globals, mut state, condition.get())?.is_true() { return evaluate(t, here, globals, mut state, yes.get())? }
+            let .Some(other) = no else { return Value.Str("") }
+            evaluate(t, here, globals, mut state, other.get())?
+        }
+        .Pair { op, left, right } => {
+            let a = evaluate(t, here, globals, mut state, left.get())?
+            if op is .Or && a.is_true() { return a }
+            if op is .And && !a.is_true() { return a }
+            let b = evaluate(t, here, globals, mut state, right.get())?
+            if op is .Or | .And { return b }
+            combine(op, a, b) catch { p => fail at(here, state, p) }
+        }
+        .Filter { base, name, arguments } => {
+            let input = evaluate(t, here, globals, mut state, base.get())?
+            let values: Vec<Value> = []
+            for argument in arguments {
+                if !argument.name.is_empty() { fail at(here, state, problem("a filter takes no named arguments")) }
+                values.push(evaluate(t, here, globals, mut state, argument.value)?)
+            }
+            apply_filter(name, move input, move values) catch { p => fail at(here, state, p) }
+        }
+        .Call { name, arguments } => {
+            if name == "caller" {
+                let .Some(content) = find_local(state, "caller") else { fail at(here, state, problem("\"caller\" is only for a macro in a \"call\" tag")) }
+                return content.to_owned()
+            }
+            Value.Safe(call_macro(t, here, globals, mut state, name, arguments, .None)?)
+        }
+    }
+}
+
+priv fn slice_place(here: Template, state: State, value: Value, length: u64) -> u64 fails { Error } {
+    let .Int(n) = value else { fail at(here, state, problem("a slice needs numbers")) }
+    let count = length.to_i64()
+    std.num.clamp(if n < 0 { n + count } else { n }, 0, count).to_u64()
+}
+
+priv fn combine(op: Binary, a: Value, b: Value) -> Value fails { Problem } {
+    if op is .Equal { return Value.Bool(is_equal(a, b)) }
+    if op is .NotEqual { return Value.Bool(!is_equal(a, b)) }
+    if a is .Undefined(name) { fail Problem { message: "\"$name\" has no value" } }
+    if b is .Undefined(name) { fail Problem { message: "\"$name\" has no value" } }
+    if op is .Join {
+        return if (a is .Safe(_)) || (b is .Safe(_)) { Value.Safe("${to_html(a)?}${to_html(b)?}") } else { Value.Str("${to_text(a)?}${to_text(b)?}") }
+    }
+    if op is .In {
+        if b is .List(items) {
+            for item in items { if is_equal(a, item) { return Value.Bool(true) } }
+            return Value.Bool(false)
+        }
+        let key = to_text(a)?
+        if b is .Dict { .. } { return Value.Bool(b.get_view(key) is .Some(_)) }
+        return Value.Bool(to_text(b)?.contains(key))
+    }
+    if (a is .Int(x)) && (b is .Int(y)) {
+        if (op is .Divide | .Remainder) && y == 0 { fail problem("division by zero") }
+        return match op {
+            .Add => Value.Int(x + y),
+            .Subtract => Value.Int(x - y),
+            .Multiply => Value.Int(x * y),
+            .Divide => Value.Int(floor_divide(x, y)),
+            .Remainder => Value.Int(x - floor_divide(x, y) * y),
+            .Less => Value.Bool(x < y),
+            .LessOrEqual => Value.Bool(x <= y),
+            .Greater => Value.Bool(x > y),
+            .GreaterOrEqual => Value.Bool(x >= y),
+            _ => fail problem("the operator does not work on numbers"),
+        }
+    }
+    if op is .Less | .LessOrEqual | .Greater | .GreaterOrEqual {
+        let order = std.text.cmp(to_text(a)?, to_text(b)?)
+        return Value.Bool(match op {
+            .Less => order is .Less,
+            .LessOrEqual => !(order is .Greater),
+            .Greater => order is .Greater,
+            _ => !(order is .Less),
+        })
+    }
+    fail problem("the operator needs two numbers; use \"~\" to join text")
+}
+
+/// Division that goes down, as in Python: -7 // 2 is -4.
+priv fn floor_divide(x: i64, y: i64) -> i64 {
+    let quotient = x / y
+    if x % y != 0 && ((x < 0) != (y < 0)) { quotient - 1 } else { quotient }
+}
